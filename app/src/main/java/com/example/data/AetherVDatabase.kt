@@ -1,0 +1,117 @@
+package com.example.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import com.example.model.BiosEntity
+import com.example.model.GameEntity
+import com.example.model.MemoryCardEntity
+import com.example.model.SaveStateEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface GameDao {
+    @Query("SELECT * FROM games ORDER BY isBuiltInTest ASC, lastPlayedMillis DESC, title ASC")
+    fun observeAllGames(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE id = :id")
+    suspend fun getById(id: Long): GameEntity?
+
+    @Query("SELECT * FROM games WHERE uriString = :uri LIMIT 1")
+    suspend fun findByUri(uri: String): GameEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGame(game: GameEntity): Long
+
+    @Update
+    suspend fun updateGame(game: GameEntity)
+
+    @Query("DELETE FROM games WHERE id = :id")
+    suspend fun deleteGameById(id: Long)
+
+    @Query("SELECT COUNT(*) FROM games")
+    suspend fun countGames(): Int
+}
+
+@Dao
+interface BiosDao {
+    @Query("SELECT * FROM bios_files ORDER BY isActive DESC, addedMillis DESC")
+    fun observeAllBios(): Flow<List<BiosEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBios(bios: BiosEntity): Long
+
+    @Query("UPDATE bios_files SET isActive = CASE WHEN id = :activeId THEN 1 ELSE 0 END")
+    suspend fun setActiveBios(activeId: Long)
+
+    @Query("DELETE FROM bios_files WHERE id = :id")
+    suspend fun deleteBiosById(id: Long)
+}
+
+@Dao
+interface SaveStateDao {
+    @Query("SELECT * FROM save_states WHERE gameId = :gameId ORDER BY slotIndex ASC")
+    fun observeStatesForGame(gameId: Long): Flow<List<SaveStateEntity>>
+
+    @Query("SELECT * FROM save_states WHERE gameId = :gameId AND slotIndex = :slotIndex LIMIT 1")
+    suspend fun getSlot(gameId: Long, slotIndex: Int): SaveStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSaveState(state: SaveStateEntity): Long
+
+    @Query("DELETE FROM save_states WHERE id = :id")
+    suspend fun deleteStateById(id: Long)
+}
+
+@Dao
+interface MemoryCardDao {
+    @Query("SELECT * FROM memory_cards ORDER BY slotNumber ASC")
+    fun observeAllMemoryCards(): Flow<List<MemoryCardEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemoryCard(card: MemoryCardEntity): Long
+
+    @Update
+    suspend fun updateMemoryCard(card: MemoryCardEntity)
+
+    @Query("SELECT COUNT(*) FROM memory_cards")
+    suspend fun countCards(): Int
+}
+
+@Database(
+    entities = [
+        GameEntity::class,
+        BiosEntity::class,
+        SaveStateEntity::class,
+        MemoryCardEntity::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class AetherVDatabase : RoomDatabase() {
+    abstract fun gameDao(): GameDao
+    abstract fun biosDao(): BiosDao
+    abstract fun saveStateDao(): SaveStateDao
+    abstract fun memoryCardDao(): MemoryCardDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AetherVDatabase? = null
+
+        fun getInstance(context: Context): AetherVDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AetherVDatabase::class.java,
+                    "aetherv_emulator.db"
+                ).build().also { INSTANCE = it }
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">AetherV</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_system">BIOS &amp; MC</string>
+    <string name="nav_controller">Kontrol</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="auto_optimize_title">Auto-Optimize Sesuai HP</string>
+    <string name="play_benchmark_title">AetherV GPU &amp; Input Test</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "AetherV",
+  "description": "PS2 Emulator & Performance Launcher with Auto-Optimize GPU/CPU tuning, Vulkan/OpenGL ES selector, Black/White/Gray & custom image themes, plus multi-touch DualShock 2 & physical gamepad support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

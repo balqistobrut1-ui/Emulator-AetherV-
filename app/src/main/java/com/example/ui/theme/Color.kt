@@ -1,0 +1,45 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Hitam (Obsidian Black)
+val BlackBackground = Color(0xFF07080B)
+val BlackSurface = Color(0xFF101218)
+val BlackSurfaceVariant = Color(0xFF191D26)
+val BlackOnSurface = Color(0xFFF3F5F8)
+val BlackOnSurfaceVariant = Color(0xFFA0A8B8)
+val BlackPrimary = Color(0xFFE2E8F0)
+val BlackOnPrimary = Color(0xFF0A0C10)
+val BlackSecondary = Color(0xFF3B82F6)
+val BlackOutline = Color(0xFF282E3D)
+
+// Putih (Studio White)
+val WhiteBackground = Color(0xFFF5F6F8)
+val WhiteSurface = Color(0xFFFFFFFF)
+val WhiteSurfaceVariant = Color(0xFFE9ECF1)
+val WhiteOnSurface = Color(0xFF111318)
+val WhiteOnSurfaceVariant = Color(0xFF525B6C)
+val WhitePrimary = Color(0xFF181B22)
+val WhiteOnPrimary = Color(0xFFFFFFFF)
+val WhiteSecondary = Color(0xFF2563EB)
+val WhiteOutline = Color(0xFFD0D6E0)
+
+// Abu-Abu (Graphite Gray)
+val GrayBackground = Color(0xFF23262C)
+val GraySurface = Color(0xFF2E323A)
+val GraySurfaceVariant = Color(0xFF393E48)
+val GrayOnSurface = Color(0xFFF1F3F7)
+val GrayOnSurfaceVariant = Color(0xFFB5BCC9)
+val GrayPrimary = Color(0xFFD8DEE9)
+val GrayOnPrimary = Color(0xFF1D2026)
+val GraySecondary = Color(0xFF60A5FA)
+val GrayOutline = Color(0xFF4C525F)
+
+// Status & PS2 DualShock 2 Accents
+val StatusOptimalGreen = Color(0xFF22C55E)
+val StatusWarmAmber = Color(0xFFF59E0B)
+val StatusThermalRed = Color(0xFFEF4444)
+val Ps2TriangleGreen = Color(0xFF34D399)
+val Ps2CircleRed = Color(0xFFF87171)
+val Ps2CrossBlue = Color(0xFF60A5FA)
+val Ps2SquarePink = Color(0xFFF472B6)
