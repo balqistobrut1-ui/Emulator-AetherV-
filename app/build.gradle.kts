@@ -12,6 +12,9 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  // Toolchain yang sama dengan build_android milik Play! (upstream).
+  ndkVersion = "29.0.14206865"
+
   defaultConfig {
     applicationId = "com.aistudio.aetherv.kxmpzq"
     minSdk = 24
@@ -20,6 +23,32 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    ndk { abiFilters += "arm64-v8a" }
+
+    externalNativeBuild {
+      cmake {
+        arguments += listOf(
+          "-DANDROID_STL=c++_static",
+          "-DANDROID_ARM_NEON=TRUE",
+          "-DBUILD_TESTS=OFF",
+          "-DBUILD_PSFPLAYER=OFF",
+          "-DBUILD_LIBRETRO_CORE=OFF",
+          // Paksa optimasi meski varian debug: emulator tidak bisa dimainkan pada -O0.
+          "-DCMAKE_BUILD_TYPE=Release"
+        )
+        cppFlags += listOf("-frtti", "-fexceptions")
+        targets += "Play"
+      }
+    }
+  }
+
+  // Native core: Play! (diambil ke third_party/Play- oleh workflow / submodule).
+  externalNativeBuild {
+    cmake {
+      path = file("${rootDir}/third_party/Play-/CMakeLists.txt")
+      version = "3.31.1"
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -69,6 +98,13 @@ android {
     includeInBundle = true
   }
 }
+
+// Play! membaca GameConfig.xml (patch per-game) dari assets, sama seperti build_android upstream.
+val copyPlayGameConfig by tasks.registering(Copy::class) {
+  from(rootProject.file("third_party/Play-/GameConfig.xml"))
+  into(layout.projectDirectory.dir("src/main/assets"))
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(copyPlayGameConfig) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
