@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -67,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.hardware.ConnectedGamepadInfo
 import com.example.hardware.ControllerState
 import com.example.hardware.HardwareProfiler
@@ -95,7 +97,9 @@ import com.example.ui.theme.StatusWarmAmber
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
@@ -163,34 +167,31 @@ fun PlaySessionScreen(
         }
     }
 
-    // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
-    LaunchedEffect(game.id, activeBios?.id) {
+    // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot the Play! core
+    LaunchedEffect(game.id) {
         discInfo = Ps2DiscReader.inspectIso(context, game.uriString)
         if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            Ps2NativeBridge.nativeInit(
-                backendCode = activeBackend.ordinal,
-                resolutionScale = activeScale,
-                eeCycleRate = eeRate,
-                cycleSkipMode = skipMode.ordinal,
-                mtvuEnabled = mtvu,
-                asyncShader = settings.asyncShaderCompilation
-            )
-            if (activeBios != null) {
-                runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                    }
-                }
+            val appContext = context.applicationContext
+            val backendCode = activeBackend.ordinal
+            val scale = activeScale
+            val asyncShader = settings.asyncShaderCompilation
+            val gameUri = game.uriString
+            // createVirtualMachine & bootDiskImage bisa lama: jangan di main thread.
+            // Play! membuka content:// URI sendiri lewat ContentResolver, jadi tidak perlu fd.
+            nativeBooted = withContext(Dispatchers.IO) {
+                Ps2NativeBridge.attach(appContext)
+                Ps2NativeBridge.nativeInit(
+                    backendCode = backendCode,
+                    resolutionScale = scale,
+                    eeCycleRate = eeRate,
+                    cycleSkipMode = skipMode.ordinal,
+                    mtvuEnabled = mtvu,
+                    asyncShader = asyncShader
+                ) && Ps2NativeBridge.bootUri(gameUri)
             }
-            val discOk = runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                } ?: false
-            }.getOrDefault(false)
-            nativeBooted = discOk
         }
     }
 
@@ -200,6 +201,29 @@ fun PlaySessionScreen(
                 Ps2NativeBridge.nativeStop()
             }
         }
+    }
+
+    // Sinkronkan menu pause (||) / mode edit tombol dengan thread emulasi Play!
+    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+        }
+    }
+
+    // Jeda emulasi saat Activity tidak aktif (home, notifikasi, multi-window)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (Ps2NativeBridge.isNativeCoreLoaded) {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> Ps2NativeBridge.setInBackground(true)
+                    Lifecycle.Event.ON_RESUME -> Ps2NativeBridge.setInBackground(false)
+                    else -> Unit
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
@@ -283,7 +307,7 @@ fun PlaySessionScreen(
                         SurfaceView(ctx).apply {
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    // Play! menyiapkan GS handler di surfaceChanged (ukuran surface sudah valid).
                                 }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                                     Ps2NativeBridge.nativeSetSurface(holder.surface)
@@ -364,7 +388,7 @@ fun PlaySessionScreen(
                     )
                 }
 
-                // Real ISO/ELF & Core Status Diagnostic Card when launching an external ISO without native .so core
+                // Real ISO/ELF & Core Status Diagnostic Card when the native core is missing or the disc failed to boot
                 if (!game.isBuiltInTest && !isPaused && !isEditingTouchInGame) {
                     val info = discInfo
                     Surface(
@@ -401,7 +425,11 @@ fun PlaySessionScreen(
                                 color = Color(0xFFE2E8F0)
                             )
                             Text(
-                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
+                                text = if (Ps2NativeBridge.isNativeCoreLoaded) {
+                                    "Core Play! (${Ps2NativeBridge.loadedCoreName}) belum berhasil memuat disc ini. Pastikan file ISO/CHD valid dan izin akses file masih aktif."
+                                } else {
+                                    "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}) belum termuat. Pastikan libPlay.so ikut terbangun di build."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFFBBF24)
                             )
