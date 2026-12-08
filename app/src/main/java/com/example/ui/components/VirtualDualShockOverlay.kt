@@ -2,15 +2,14 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,21 +23,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.hardware.ControllerState
 import com.example.hardware.Ps2Button
 import com.example.model.EmulatorSettings
@@ -55,6 +53,7 @@ fun VirtualDualShockOverlay(
     controllerState: ControllerState,
     onButtonChanged: (Ps2Button, Boolean) -> Unit,
     onStickChanged: (isLeft: Boolean, x: Float, y: Float) -> Unit,
+    onPauseClick: () -> Unit = {},
     isEditMode: Boolean = false,
     onDragGroup: ((group: String, dx: Float, dy: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -68,7 +67,7 @@ fun VirtualDualShockOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 16.dp, vertical = 56.dp),
+                .padding(horizontal = 20.dp, vertical = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,11 +109,11 @@ fun VirtualDualShockOverlay(
             }
         }
 
-        // Left D-Pad
+        // Left D-Pad (landscape ergonomic position)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 18.dp, bottom = 128.dp)
+                .padding(start = 22.dp, bottom = 78.dp)
                 .offset { IntOffset(settings.dpadOffsetX.roundToInt(), settings.dpadOffsetY.roundToInt()) }
                 .then(
                     if (isEditMode && onDragGroup != null) {
@@ -140,7 +139,7 @@ fun VirtualDualShockOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 104.dp, bottom = 24.dp)
+                .padding(start = 154.dp, bottom = 14.dp)
                 .offset { IntOffset(settings.leftStickOffsetX.roundToInt(), settings.leftStickOffsetY.roundToInt()) }
                 .then(
                     if (isEditMode && onDragGroup != null) {
@@ -168,7 +167,7 @@ fun VirtualDualShockOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 104.dp, bottom = 24.dp)
+                .padding(end = 154.dp, bottom = 14.dp)
                 .offset { IntOffset(settings.rightStickOffsetX.roundToInt(), settings.rightStickOffsetY.roundToInt()) }
                 .then(
                     if (isEditMode && onDragGroup != null) {
@@ -192,11 +191,11 @@ fun VirtualDualShockOverlay(
             )
         }
 
-        // Face Buttons (Triangle, Circle, Cross, Square)
+        // Face Buttons (Vector Triangle, Circle, Cross, Square)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 128.dp)
+                .padding(end = 22.dp, bottom = 78.dp)
                 .offset { IntOffset(settings.faceOffsetX.roundToInt(), settings.faceOffsetY.roundToInt()) }
                 .then(
                     if (isEditMode && onDragGroup != null) {
@@ -218,12 +217,13 @@ fun VirtualDualShockOverlay(
             )
         }
 
-        // Bottom Center Select & Start
+        // Bottom Center: SELECT  [ || ]  START
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             CenterSystemTouchButton(
                 button = Ps2Button.SELECT,
@@ -231,6 +231,11 @@ fun VirtualDualShockOverlay(
                 alpha = alpha,
                 isEditMode = isEditMode,
                 onButtonChanged = onButtonChanged
+            )
+            CenterPauseTouchButton(
+                alpha = alpha,
+                isEditMode = isEditMode,
+                onClick = onPauseClick
             )
             CenterSystemTouchButton(
                 button = Ps2Button.START,
@@ -251,13 +256,12 @@ private fun DpadCluster(
     isEditMode: Boolean,
     onButtonChanged: (Ps2Button, Boolean) -> Unit
 ) {
-    val btnSize = (44 * scale).dp
+    val btnSize = (40 * scale).dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        TouchPadButton(
-            label = "▲",
+        VectorTouchPadButton(
             button = Ps2Button.UP,
             isPressed = Ps2Button.UP in pressed,
             accent = Color.White,
@@ -266,9 +270,8 @@ private fun DpadCluster(
             modifier = Modifier.size(btnSize),
             onButtonChanged = onButtonChanged
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-            TouchPadButton(
-                label = "◀",
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            VectorTouchPadButton(
                 button = Ps2Button.LEFT,
                 isPressed = Ps2Button.LEFT in pressed,
                 accent = Color.White,
@@ -277,8 +280,7 @@ private fun DpadCluster(
                 modifier = Modifier.size(btnSize),
                 onButtonChanged = onButtonChanged
             )
-            TouchPadButton(
-                label = "▶",
+            VectorTouchPadButton(
                 button = Ps2Button.RIGHT,
                 isPressed = Ps2Button.RIGHT in pressed,
                 accent = Color.White,
@@ -288,8 +290,7 @@ private fun DpadCluster(
                 onButtonChanged = onButtonChanged
             )
         }
-        TouchPadButton(
-            label = "▼",
+        VectorTouchPadButton(
             button = Ps2Button.DOWN,
             isPressed = Ps2Button.DOWN in pressed,
             accent = Color.White,
@@ -309,13 +310,12 @@ private fun FaceButtonsCluster(
     isEditMode: Boolean,
     onButtonChanged: (Ps2Button, Boolean) -> Unit
 ) {
-    val btnSize = (46 * scale).dp
+    val btnSize = (42 * scale).dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        TouchPadButton(
-            label = "△",
+        VectorTouchPadButton(
             button = Ps2Button.TRIANGLE,
             isPressed = Ps2Button.TRIANGLE in pressed,
             accent = Ps2TriangleGreen,
@@ -324,9 +324,8 @@ private fun FaceButtonsCluster(
             modifier = Modifier.size(btnSize),
             onButtonChanged = onButtonChanged
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            TouchPadButton(
-                label = "□",
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            VectorTouchPadButton(
                 button = Ps2Button.SQUARE,
                 isPressed = Ps2Button.SQUARE in pressed,
                 accent = Ps2SquarePink,
@@ -335,8 +334,7 @@ private fun FaceButtonsCluster(
                 modifier = Modifier.size(btnSize),
                 onButtonChanged = onButtonChanged
             )
-            TouchPadButton(
-                label = "○",
+            VectorTouchPadButton(
                 button = Ps2Button.CIRCLE,
                 isPressed = Ps2Button.CIRCLE in pressed,
                 accent = Ps2CircleRed,
@@ -346,8 +344,7 @@ private fun FaceButtonsCluster(
                 onButtonChanged = onButtonChanged
             )
         }
-        TouchPadButton(
-            label = "×",
+        VectorTouchPadButton(
             button = Ps2Button.CROSS,
             isPressed = Ps2Button.CROSS in pressed,
             accent = Ps2CrossBlue,
@@ -360,8 +357,7 @@ private fun FaceButtonsCluster(
 }
 
 @Composable
-private fun TouchPadButton(
-    label: String,
+private fun VectorTouchPadButton(
     button: Ps2Button,
     isPressed: Boolean,
     accent: Color,
@@ -373,8 +369,9 @@ private fun TouchPadButton(
     val bgColor = if (isPressed) {
         accent.copy(alpha = (alpha + 0.25f).coerceAtMost(0.95f))
     } else {
-        Color(0xFF10131B).copy(alpha = alpha * 0.78f)
+        Color(0xFF10131B).copy(alpha = alpha * 0.80f)
     }
+    val glyphColor = if (isPressed) Color.Black else accent.copy(alpha = 0.95f)
 
     Surface(
         modifier = modifier
@@ -400,13 +397,99 @@ private fun TouchPadButton(
             color = if (isPressed || isEditMode) accent else Color.White.copy(alpha = alpha * 0.65f)
         )
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                color = if (isPressed) Color.Black else accent.copy(alpha = 0.95f),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = size.minDimension * 0.25f
+            val strokeWidth = (size.minDimension * 0.085f).coerceAtLeast(2.2f)
+
+            when (button) {
+                Ps2Button.TRIANGLE -> {
+                    val path = Path().apply {
+                        moveTo(cx, cy - r)
+                        lineTo(cx + r * 0.92f, cy + r * 0.78f)
+                        lineTo(cx - r * 0.92f, cy + r * 0.78f)
+                        close()
+                    }
+                    drawPath(
+                        path = path,
+                        color = glyphColor,
+                        style = Stroke(width = strokeWidth, join = StrokeJoin.Round)
+                    )
+                }
+                Ps2Button.CIRCLE -> {
+                    drawCircle(
+                        color = glyphColor,
+                        radius = r * 0.92f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+                Ps2Button.CROSS -> {
+                    val d = r * 0.82f
+                    drawLine(
+                        color = glyphColor,
+                        start = Offset(cx - d, cy - d),
+                        end = Offset(cx + d, cy + d),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = glyphColor,
+                        start = Offset(cx + d, cy - d),
+                        end = Offset(cx - d, cy + d),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
+                Ps2Button.SQUARE -> {
+                    val side = r * 1.65f
+                    drawRoundRect(
+                        color = glyphColor,
+                        topLeft = Offset(cx - side / 2f, cy - side / 2f),
+                        size = Size(side, side),
+                        cornerRadius = CornerRadius(strokeWidth * 0.6f, strokeWidth * 0.6f),
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+                Ps2Button.UP -> {
+                    val path = Path().apply {
+                        moveTo(cx, cy - r * 0.75f)
+                        lineTo(cx + r * 0.78f, cy + r * 0.35f)
+                        lineTo(cx - r * 0.78f, cy + r * 0.35f)
+                        close()
+                    }
+                    drawPath(path = path, color = glyphColor)
+                }
+                Ps2Button.DOWN -> {
+                    val path = Path().apply {
+                        moveTo(cx, cy + r * 0.75f)
+                        lineTo(cx + r * 0.78f, cy - r * 0.35f)
+                        lineTo(cx - r * 0.78f, cy - r * 0.35f)
+                        close()
+                    }
+                    drawPath(path = path, color = glyphColor)
+                }
+                Ps2Button.LEFT -> {
+                    val path = Path().apply {
+                        moveTo(cx - r * 0.75f, cy)
+                        lineTo(cx + r * 0.35f, cy - r * 0.78f)
+                        lineTo(cx + r * 0.35f, cy + r * 0.78f)
+                        close()
+                    }
+                    drawPath(path = path, color = glyphColor)
+                }
+                Ps2Button.RIGHT -> {
+                    val path = Path().apply {
+                        moveTo(cx + r * 0.75f, cy)
+                        lineTo(cx - r * 0.35f, cy - r * 0.78f)
+                        lineTo(cx - r * 0.35f, cy + r * 0.78f)
+                        close()
+                    }
+                    drawPath(path = path, color = glyphColor)
+                }
+                else -> Unit
+            }
         }
     }
 }
@@ -420,8 +503,8 @@ private fun ShoulderTouchButton(
     isEditMode: Boolean,
     onButtonChanged: (Ps2Button, Boolean) -> Unit
 ) {
-    val w = (64 * scale).dp
-    val h = (38 * scale).dp
+    val w = (58 * scale).dp
+    val h = (34 * scale).dp
     Surface(
         modifier = Modifier
             .width(w)
@@ -441,8 +524,8 @@ private fun ShoulderTouchButton(
                     }
                 } else Modifier
             ),
-        shape = RoundedCornerShape(12.dp),
-        color = if (isPressed) Color(0xFF3B82F6).copy(alpha = 0.85f) else Color(0xFF10131B).copy(alpha = alpha * 0.78f),
+        shape = RoundedCornerShape(10.dp),
+        color = if (isPressed) Color(0xFF3B82F6).copy(alpha = 0.85f) else Color(0xFF10131B).copy(alpha = alpha * 0.80f),
         border = BorderStroke(1.5.dp, Color.White.copy(alpha = alpha * 0.65f))
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -465,7 +548,7 @@ private fun CenterSystemTouchButton(
 ) {
     Surface(
         modifier = Modifier
-            .width(72.dp)
+            .width(68.dp)
             .height(28.dp)
             .testTag("touch_btn_${button.name.lowercase()}")
             .then(
@@ -483,7 +566,7 @@ private fun CenterSystemTouchButton(
                 } else Modifier
             ),
         shape = RoundedCornerShape(999.dp),
-        color = if (isPressed) Color(0xFF3B82F6).copy(alpha = 0.85f) else Color(0xFF10131B).copy(alpha = alpha * 0.78f),
+        color = if (isPressed) Color(0xFF3B82F6).copy(alpha = 0.85f) else Color(0xFF10131B).copy(alpha = alpha * 0.80f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = alpha * 0.55f))
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -491,6 +574,48 @@ private fun CenterSystemTouchButton(
                 text = button.label,
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun CenterPauseTouchButton(
+    alpha: Float,
+    isEditMode: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .width(42.dp)
+            .height(30.dp)
+            .testTag("touch_btn_pause")
+            .then(
+                if (!isEditMode) {
+                    Modifier.clickable(onClick = onClick)
+                } else Modifier
+            ),
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xFF1E293B).copy(alpha = (alpha + 0.12f).coerceAtMost(0.95f)),
+        border = BorderStroke(1.2.dp, Color.White.copy(alpha = alpha * 0.78f))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val barW = 3.2.dp.toPx()
+            val barH = 11.dp.toPx()
+            val gap = 4.dp.toPx()
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(cx - gap / 2f - barW, cy - barH / 2f),
+                size = Size(barW, barH),
+                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+            )
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(cx + gap / 2f, cy - barH / 2f),
+                size = Size(barW, barH),
+                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
             )
         }
     }
@@ -506,8 +631,7 @@ private fun AnalogStickPad(
     isEditMode: Boolean,
     onStickChanged: (Float, Float) -> Unit
 ) {
-    val outerSize = (92 * scale).dp
-    var dragOrigin by remember { mutableStateOf(Offset.Zero) }
+    val outerSize = (82 * scale).dp
 
     Box(
         modifier = Modifier
@@ -519,7 +643,6 @@ private fun AnalogStickPad(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val maxRadius = (size.width / 2f) * 0.72f
-                            dragOrigin = center
                             fun updateFromPos(pos: Offset) {
                                 val dx = pos.x - center.x
                                 val dy = pos.y - center.y

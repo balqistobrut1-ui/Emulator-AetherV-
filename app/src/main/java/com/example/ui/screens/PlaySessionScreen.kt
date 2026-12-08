@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,21 +29,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,11 +66,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.hardware.ConnectedGamepadInfo
 import com.example.hardware.ControllerState
 import com.example.hardware.HardwareProfiler
 import com.example.hardware.Ps2Button
+import com.example.hardware.Ps2DiscInfo
+import com.example.hardware.Ps2DiscReader
+import com.example.hardware.Ps2NativeBridge
 import com.example.model.AspectRatioMode
+import com.example.model.BiosEntity
+import com.example.model.CycleSkipMode
 import com.example.model.DeviceHardwareProfile
 import com.example.model.EmulatorSettings
 import com.example.model.GameEntity
@@ -82,13 +93,21 @@ import com.example.ui.theme.StatusOptimalGreen
 import com.example.ui.theme.StatusThermalRed
 import com.example.ui.theme.StatusWarmAmber
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.isActive
+
+private enum class PauseTab(val title: String) {
+    CONTROLS("Tombol & Touch"),
+    GRAPHICS("Grafis & Anti-Lag"),
+    STATES("Save State")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaySessionScreen(
     game: GameEntity,
+    activeBios: BiosEntity?,
     settings: EmulatorSettings,
     hardwareProfile: DeviceHardwareProfile,
     controllerState: ControllerState,
@@ -99,13 +118,19 @@ fun PlaySessionScreen(
     onSaveState: (slot: Int, backendLabel: String, scale: Float) -> Unit,
     onLoadState: (slot: Int, onResult: (SaveStateEntity?) -> Unit) -> Unit,
     onUpdateSettings: ((EmulatorSettings) -> EmulatorSettings) -> Unit,
+    onResetTouchLayout: () -> Unit,
     onExitSession: (elapsedSeconds: Long, backendLabel: String, scale: Float) -> Unit
 ) {
     val context = LocalContext.current
     var isPaused by remember { mutableStateOf(false) }
+    var isEditingTouchInGame by remember { mutableStateOf(false) }
+    var selectedPauseTab by remember { mutableStateOf(PauseTab.CONTROLS) }
     var isFastForward by remember { mutableStateOf(false) }
     var forceShowTouch by remember { mutableStateOf(false) }
     var toastFeedback by remember { mutableStateOf<String?>(null) }
+
+    var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
+    var nativeBooted by remember(game.id) { mutableStateOf(false) }
 
     var fps by remember { mutableFloatStateOf(60f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
@@ -130,11 +155,54 @@ fun PlaySessionScreen(
     }
 
     BackHandler {
-        isPaused = !isPaused
+        if (isEditingTouchInGame) {
+            isEditingTouchInGame = false
+            isPaused = true
+        } else {
+            isPaused = !isPaused
+        }
     }
 
-    // Real frame-pacing & input-responsive 3D PS2 viewport loop
-    LaunchedEffect(isPaused, isFastForward, settings.fastForwardSpeed) {
+    // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
+    LaunchedEffect(game.id, activeBios?.id) {
+        discInfo = Ps2DiscReader.inspectIso(context, game.uriString)
+        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
+            val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
+            val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
+            val mtvu = game.customMtvu ?: settings.mtvuEnabled
+            Ps2NativeBridge.nativeInit(
+                backendCode = activeBackend.ordinal,
+                resolutionScale = activeScale,
+                eeCycleRate = eeRate,
+                cycleSkipMode = skipMode.ordinal,
+                mtvuEnabled = mtvu,
+                asyncShader = settings.asyncShaderCompilation
+            )
+            if (activeBios != null) {
+                runCatching {
+                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
+                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
+                    }
+                }
+            }
+            val discOk = runCatching {
+                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
+                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
+                } ?: false
+            }.getOrDefault(false)
+            nativeBooted = discOk
+        }
+    }
+
+    DisposableEffect(game.id) {
+        onDispose {
+            if (Ps2NativeBridge.isNativeCoreLoaded) {
+                Ps2NativeBridge.nativeStop()
+            }
+        }
+    }
+
+    LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
         var lastFrameNs = 0L
         var framesInWindow = 0
         var windowStartNs = System.nanoTime()
@@ -142,10 +210,23 @@ fun PlaySessionScreen(
 
         while (isActive) {
             withFrameNanos { nowNs ->
-                if (lastFrameNs != 0L && !isPaused) {
+                if (lastFrameNs != 0L && !isPaused && !isEditingTouchInGame) {
                     val dtSec = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
                     val speedMul = if (isFastForward) settings.fastForwardSpeed.toFloat() else 1f
                     simPhase += dtSec * 1.4f * speedMul
+
+                    if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                        var mask = 0
+                        controllerState.pressedButtons.forEach { btn -> mask = mask or (1 shl btn.ordinal) }
+                        Ps2NativeBridge.nativeSendInput(
+                            mask,
+                            controllerState.leftStickX,
+                            controllerState.leftStickY,
+                            controllerState.rightStickX,
+                            controllerState.rightStickY
+                        )
+                        Ps2NativeBridge.nativeStepFrame(speedMul.toInt().coerceAtLeast(1))
+                    }
 
                     val moveX = controllerState.leftStickX +
                         (if (Ps2Button.RIGHT in controllerState.pressedButtons) 0.8f else 0f) -
@@ -180,7 +261,6 @@ fun PlaySessionScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Aspect Ratio Viewport Container
         val viewportModifier = when (settings.aspectRatio) {
             AspectRatioMode.RATIO_4_3 -> Modifier
                 .align(Alignment.Center)
@@ -188,8 +268,8 @@ fun PlaySessionScreen(
                 .aspectRatio(4f / 3f, matchHeightConstraintsFirst = true)
             AspectRatioMode.RATIO_16_9 -> Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .fillMaxHeight()
+                .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
             AspectRatioMode.STRETCH -> Modifier.fillMaxSize()
         }
 
@@ -197,227 +277,317 @@ fun PlaySessionScreen(
             modifier = viewportModifier
                 .background(Color(0xFF04060B))
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val cx = w / 2f + shipOffsetX * w * 0.35f
-                val cy = h / 2f + shipOffsetY * h * 0.35f
+            if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                AndroidView(
+                    factory = { ctx ->
+                        SurfaceView(ctx).apply {
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) {
+                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                }
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                }
+                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    Ps2NativeBridge.nativeSetSurface(null)
+                                }
+                            })
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w / 2f + shipOffsetX * w * 0.35f
+                    val cy = h / 2f + shipOffsetY * h * 0.35f
 
-                // Background gradient inspired by PS2 Emotion Engine crystal void
-                val bgAccent = when {
-                    Ps2Button.TRIANGLE in controllerState.pressedButtons -> Ps2TriangleGreen.copy(alpha = 0.28f)
-                    Ps2Button.CIRCLE in controllerState.pressedButtons -> Ps2CircleRed.copy(alpha = 0.28f)
-                    Ps2Button.SQUARE in controllerState.pressedButtons -> Ps2SquarePink.copy(alpha = 0.28f)
-                    Ps2Button.CROSS in controllerState.pressedButtons -> Ps2CrossBlue.copy(alpha = 0.32f)
-                    else -> Color(0xFF1D4ED8).copy(alpha = 0.22f)
-                }
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(bgAccent, Color(0xFF04060B)),
-                        center = Offset(cx, cy),
-                        radius = size.maxDimension * 0.68f
+                    val bgAccent = when {
+                        Ps2Button.TRIANGLE in controllerState.pressedButtons -> Ps2TriangleGreen.copy(alpha = 0.28f)
+                        Ps2Button.CIRCLE in controllerState.pressedButtons -> Ps2CircleRed.copy(alpha = 0.28f)
+                        Ps2Button.SQUARE in controllerState.pressedButtons -> Ps2SquarePink.copy(alpha = 0.28f)
+                        Ps2Button.CROSS in controllerState.pressedButtons -> Ps2CrossBlue.copy(alpha = 0.32f)
+                        else -> Color(0xFF1D4ED8).copy(alpha = 0.22f)
+                    }
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(bgAccent, Color(0xFF04060B)),
+                            center = Offset(cx, cy),
+                            radius = size.maxDimension * 0.68f
+                        )
                     )
-                )
 
-                // Perspective horizon grid scaled by internal resolution setting
-                val gridLines = (8 * activeScale).toInt().coerceIn(6, 20)
-                val horizonY = h * (0.42f + controllerState.rightStickY * 0.12f)
-                val gridColor = Color(0xFF3B82F6).copy(alpha = 0.28f)
-                for (i in 0..gridLines) {
-                    val t = i.toFloat() / gridLines
-                    val y = horizonY + (t * t) * (h - horizonY)
-                    drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.2f)
-                }
-                val centerVanishX = w * (0.5f + controllerState.rightStickX * 0.18f)
-                for (i in -gridLines..gridLines) {
-                    val bottomX = centerVanishX + i * (w / (gridLines * 0.7f))
-                    drawLine(gridColor, Offset(centerVanishX, horizonY), Offset(bottomX, h), strokeWidth = 1.2f)
+                    val gridLines = (8 * activeScale).toInt().coerceIn(6, 20)
+                    val horizonY = h * (0.42f + controllerState.rightStickY * 0.12f)
+                    val gridColor = Color(0xFF3B82F6).copy(alpha = 0.28f)
+                    for (i in 0..gridLines) {
+                        val t = i.toFloat() / gridLines
+                        val y = horizonY + (t * t) * (h - horizonY)
+                        drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.2f)
+                    }
+                    val centerVanishX = w * (0.5f + controllerState.rightStickX * 0.18f)
+                    for (i in -gridLines..gridLines) {
+                        val bottomX = centerVanishX + i * (w / (gridLines * 0.7f))
+                        drawLine(gridColor, Offset(centerVanishX, horizonY), Offset(bottomX, h), strokeWidth = 1.2f)
+                    }
+
+                    val radius = size.minDimension * 0.18f * (1f + if (Ps2Button.R1 in controllerState.pressedButtons) 0.18f else 0f)
+                    val rot = simPhase + controllerState.rightStickX * 1.5f
+                    val path = Path()
+                    val vertices = 6
+                    for (i in 0 until vertices) {
+                        val angle = rot + (i * (2.0 * Math.PI / vertices)).toFloat()
+                        val px = cx + cos(angle) * radius
+                        val py = cy + sin(angle) * radius * 0.65f
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                    drawPath(
+                        path = path,
+                        color = Color(0xFF93C5FD),
+                        style = Stroke(width = 3.2f)
+                    )
+
+                    val innerPath = Path()
+                    for (i in 0 until 4) {
+                        val angle = -rot * 1.4f + (i * (Math.PI / 2.0)).toFloat()
+                        val px = cx + cos(angle) * (radius * 0.52f)
+                        val py = cy + sin(angle) * (radius * 0.52f)
+                        if (i == 0) innerPath.moveTo(px, py) else innerPath.lineTo(px, py)
+                    }
+                    innerPath.close()
+                    drawPath(
+                        path = innerPath,
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = Stroke(width = 2.5f)
+                    )
                 }
 
-                // Rotating 3D-projected PS2 monolith prism cluster
-                val radius = size.minDimension * 0.20f * (1f + if (Ps2Button.R1 in controllerState.pressedButtons) 0.18f else 0f)
-                val rot = simPhase + controllerState.rightStickX * 1.5f
-                val path = Path()
-                val vertices = 6
-                for (i in 0 until vertices) {
-                    val angle = rot + (i * (2.0 * Math.PI / vertices)).toFloat()
-                    val px = cx + cos(angle) * radius
-                    val py = cy + sin(angle) * radius * 0.65f
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-                }
-                path.close()
-                drawPath(
-                    path = path,
-                    color = Color(0xFF93C5FD),
-                    style = Stroke(width = 3.2f)
-                )
-
-                // Inner crystal prism
-                val innerPath = Path()
-                for (i in 0 until 4) {
-                    val angle = -rot * 1.4f + (i * (Math.PI / 2.0)).toFloat()
-                    val px = cx + cos(angle) * (radius * 0.52f)
-                    val py = cy + sin(angle) * (radius * 0.52f)
-                    if (i == 0) innerPath.moveTo(px, py) else innerPath.lineTo(px, py)
-                }
-                innerPath.close()
-                drawPath(
-                    path = innerPath,
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = Stroke(width = 2.5f)
-                )
-            }
-
-            // Subtitle inside viewport showing active game & backend
-            Text(
-                text = "${game.title} • ${activeBackend.label} • ${activeScale}x",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.65f),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = 190.dp)
-            )
-        }
-
-        // Top Live Performance HUD & Quick Action Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (settings.showPerformanceHud) {
-                val thermalColor = when {
-                    thermalStatus >= 3 -> StatusThermalRed
-                    thermalStatus >= 2 -> StatusWarmAmber
-                    else -> StatusOptimalGreen
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.Black.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                // Real ISO/ELF & Core Status Diagnostic Card when launching an external ISO without native .so core
+                if (!game.isBuiltInTest && !isPaused && !isEditingTouchInGame) {
+                    val info = discInfo
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.56f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF0B0F19).copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, Color(0xFF3B82F6).copy(alpha = 0.55f))
                     ) {
-                        Text(
-                            text = String.format("%.1f FPS", fps),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = thermalColor
-                        )
-                        Text(
-                            text = String.format("%.1fms", frameMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "${activeBackend.shortTag} ${activeScale}x",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF93C5FD)
-                        )
-                        if (settings.thermalGuardEnabled && thermalStatus >= 3) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             Text(
-                                text = "THERMAL GUARD",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StatusThermalRed
+                                text = game.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (info == null) {
+                                    "Membaca struktur ISO9660 & ELF..."
+                                } else if (info.errorMessage != null) {
+                                    "Info Disc: ${info.errorMessage}"
+                                } else {
+                                    "Volume: ${info.volumeId} • BOOT2: ${info.bootExecutable} • ELF Entry: ${info.elfEntryAddress} (${info.videoMode})"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF93C5FD)
+                            )
+                            Text(
+                                text = "BIOS: " + (activeBios?.let { "${it.fileName} (${it.region})" } ?: "Belum dipilih (opsional di tab BIOS & MC)"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFE2E8F0)
+                            )
+                            Text(
+                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFFBBF24)
                             )
                         }
                     }
                 }
-            } else {
-                Spacer(Modifier.width(1.dp))
             }
 
+            Text(
+                text = "${game.title} • ${activeBackend.label} • ${activeScale}x",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.78f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 52.dp)
+            )
+        }
+
+        // Top Live Performance HUD & Quick Action Bar
+        if (!isEditingTouchInGame) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isFastForward) Color(0xFF2563EB) else Color.Black.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
-                ) {
-                    IconButton(
-                        onClick = { isFastForward = !isFastForward },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("play_fast_forward_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FastForward,
-                            contentDescription = "Fast Forward",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                if (settings.showPerformanceHud) {
+                    val thermalColor = when {
+                        thermalStatus >= 3 -> StatusThermalRed
+                        thermalStatus >= 2 -> StatusWarmAmber
+                        else -> StatusOptimalGreen
                     }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = String.format("%.1f FPS", fps),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = thermalColor
+                            )
+                            Text(
+                                text = String.format("%.1fms", frameMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "${activeBackend.shortTag} ${activeScale}x",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF93C5FD)
+                            )
+                            if (settings.thermalGuardEnabled && thermalStatus >= 3) {
+                                Text(
+                                    text = "THERMAL GUARD",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StatusThermalRed
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.Black.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = {
-                            onSaveState(1, activeBackend.shortTag, activeScale)
-                            toastFeedback = "Quick Save ke Slot 1 berhasil!"
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("play_quick_save_button")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isFastForward) Color(0xFF2563EB) else Color.Black.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.BookmarkAdd,
-                            contentDescription = "Quick Save State",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        IconButton(
+                            onClick = { isFastForward = !isFastForward },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("play_fast_forward_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FastForward,
+                                contentDescription = "Fast Forward",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                }
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.Black.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
-                ) {
-                    IconButton(
-                        onClick = { isPaused = true },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("play_pause_button")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Pause,
-                            contentDescription = "Menu Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        IconButton(
+                            onClick = {
+                                onSaveState(1, activeBackend.shortTag, activeScale)
+                                toastFeedback = "Quick Save ke Slot 1 berhasil!"
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("play_quick_save_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkAdd,
+                                contentDescription = "Quick Save State",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Virtual Touch Overlay (hidden if physical gamepad connected & Auto-Hide enabled)
-        if (showTouchOverlay && !isPaused) {
+        if ((showTouchOverlay || isEditingTouchInGame) && !isPaused) {
             VirtualDualShockOverlay(
                 settings = settings,
                 controllerState = controllerState,
                 onButtonChanged = onTouchButtonChanged,
-                onStickChanged = onTouchStickChanged
+                onStickChanged = onTouchStickChanged,
+                onPauseClick = { isPaused = true },
+                isEditMode = isEditingTouchInGame,
+                onDragGroup = { group, dx, dy ->
+                    onUpdateSettings { s ->
+                        when (group) {
+                            "dpad" -> s.copy(dpadOffsetX = s.dpadOffsetX + dx, dpadOffsetY = s.dpadOffsetY + dy)
+                            "face" -> s.copy(faceOffsetX = s.faceOffsetX + dx, faceOffsetY = s.faceOffsetY + dy)
+                            "lstick" -> s.copy(leftStickOffsetX = s.leftStickOffsetX + dx, leftStickOffsetY = s.leftStickOffsetY + dy)
+                            "rstick" -> s.copy(rightStickOffsetX = s.rightStickOffsetX + dx, rightStickOffsetY = s.rightStickOffsetY + dy)
+                            else -> s
+                        }
+                    }
+                }
             )
+        }
+
+        if (isEditingTouchInGame) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = 8.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF0F172A).copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, Color(0xFF3B82F6))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Seret D-Pad, Analog, atau Tombol Aksi",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
+                    )
+                    OutlinedButton(onClick = onResetTouchLayout) {
+                        Text("Reset", color = Color.White)
+                    }
+                    Button(
+                        onClick = {
+                            isEditingTouchInGame = false
+                            isPaused = true
+                        }
+                    ) {
+                        Text("Selesai")
+                    }
+                }
+            }
         }
 
         toastFeedback?.let { msg ->
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 64.dp),
+                    .padding(top = 56.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF1E293B).copy(alpha = 0.92f)
+                color = Color(0xFF1E293B).copy(alpha = 0.94f)
             ) {
                 Text(
                     text = msg,
@@ -428,135 +598,260 @@ fun PlaySessionScreen(
             }
         }
 
-        // In-Game Pause Menu Overlay
         if (isPaused) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.78f))
+                    .background(Color.Black.copy(alpha = 0.80f))
                     .windowInsetsPadding(WindowInsets.safeDrawing),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
                     modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .padding(16.dp),
+                        .fillMaxWidth(0.84f)
+                        .fillMaxHeight(0.90f),
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(
                         modifier = Modifier
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
+                            .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(game.title, style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            text = "Renderer: ${activeBackend.label} • Scale ${activeScale}x • ${HardwareProfiler.mapThermalLabel(thermalStatus)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { isPaused = false },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("resume_game_button"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Lanjutkan")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(game.title, style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    text = "${activeBackend.label} • ${activeScale}x • ${HardwareProfiler.mapThermalLabel(thermalStatus)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    onExitSession(elapsedSeconds, activeBackend.shortTag, activeScale)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("exit_game_button"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Rounded.ExitToApp, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Keluar")
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { isPaused = false },
+                                    modifier = Modifier.testTag("resume_game_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Lanjutkan")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onExitSession(elapsedSeconds, activeBackend.shortTag, activeScale)
+                                    },
+                                    modifier = Modifier.testTag("exit_game_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Keluar Game")
+                                }
                             }
                         }
 
-                        Text("Ganti Renderer Cepat", style = MaterialTheme.typography.titleMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(GraphicsBackend.AUTO, GraphicsBackend.VULKAN, GraphicsBackend.OPENGL_ES).forEach { b ->
+                            PauseTab.entries.forEach { tab ->
                                 FilterChip(
-                                    selected = settings.graphicsBackend == b,
-                                    onClick = { onUpdateSettings { it.copy(graphicsBackend = b) } },
-                                    label = { Text(b.label) }
+                                    selected = selectedPauseTab == tab,
+                                    onClick = { selectedPauseTab = tab },
+                                    label = { Text(tab.title) }
                                 )
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { forceShowTouch = !forceShowTouch },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (showTouchOverlay) "Sembunyikan Touch" else "Tampilkan Touch")
-                            }
-                        }
-
-                        Text("Save & Load State (Instan)", style = MaterialTheme.typography.titleMedium)
-                        for (slot in 1..3) {
-                            val existing = saveStates.firstOrNull { it.slotIndex == slot }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                        when (selectedPauseTab) {
+                            PauseTab.CONTROLS -> {
                                 Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Slot $slot", style = MaterialTheme.typography.titleMedium)
-                                        Text(
-                                            text = if (existing != null) {
-                                                "${formatTimestamp(existing.timestampMillis)} • ${existing.backendUsed} ${existing.resolutionScale}x"
-                                            } else {
-                                                "Slot Kosong"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Button(
+                                        onClick = {
+                                            isPaused = false
+                                            isEditingTouchInGame = true
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Geser Posisi Tombol")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onResetTouchLayout,
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Reset")
+                                    }
+                                }
+
+                                Text(
+                                    text = "Transparansi Tombol: ${(settings.touchOpacity * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Slider(
+                                    value = settings.touchOpacity,
+                                    onValueChange = { v -> onUpdateSettings { it.copy(touchOpacity = v) } },
+                                    valueRange = 0.25f..1.0f
+                                )
+
+                                Text(
+                                    text = "Ukuran Tombol: ${(settings.touchScale * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Slider(
+                                    value = settings.touchScale,
+                                    onValueChange = { v -> onUpdateSettings { it.copy(touchScale = v) } },
+                                    valueRange = 0.75f..1.35f
+                                )
+
+                                SettingToggleRow(
+                                    title = "Getar Sentuh (Haptic Feedback)",
+                                    subtitle = "Aktifkan getaran halus saat tombol ditekan",
+                                    checked = settings.touchHapticEnabled
+                                ) { onUpdateSettings { s -> s.copy(touchHapticEnabled = it) } }
+
+                                SettingToggleRow(
+                                    title = "Tampilkan Tombol Layar",
+                                    subtitle = "Paksa tampilkan kontrol sentuh meski ada gamepad fisik",
+                                    checked = forceShowTouch
+                                ) { forceShowTouch = it }
+                            }
+
+                            PauseTab.GRAPHICS -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Renderer GPU", style = MaterialTheme.typography.titleMedium)
+                                }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GraphicsBackend.entries.forEach { b ->
+                                        FilterChip(
+                                            selected = settings.graphicsBackend == b,
+                                            onClick = { onUpdateSettings { it.copy(graphicsBackend = b) } },
+                                            label = { Text(b.label) }
                                         )
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                onSaveState(slot, activeBackend.shortTag, activeScale)
-                                                toastFeedback = "Tersimpan di Slot $slot"
-                                            }
+                                }
+
+                                Text("Skala Resolusi", style = MaterialTheme.typography.titleMedium)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(0.75f, 1.0f, 1.5f, 2.0f, 3.0f).forEach { scale ->
+                                        FilterChip(
+                                            selected = settings.resolutionScale == scale,
+                                            onClick = { onUpdateSettings { it.copy(resolutionScale = scale) } },
+                                            label = { Text("${scale}x") }
+                                        )
+                                    }
+                                }
+
+                                Text("Rasio Aspek Layar", style = MaterialTheme.typography.titleMedium)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AspectRatioMode.entries.forEach { mode ->
+                                        FilterChip(
+                                            selected = settings.aspectRatio == mode,
+                                            onClick = { onUpdateSettings { it.copy(aspectRatio = mode) } },
+                                            label = { Text(mode.label) }
+                                        )
+                                    }
+                                }
+
+                                Text("EE Cycle Rate & Cycle Skip", style = MaterialTheme.typography.titleMedium)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(50, 75, 100, 130).forEach { rate ->
+                                        FilterChip(
+                                            selected = settings.eeCycleRate == rate,
+                                            onClick = { onUpdateSettings { it.copy(eeCycleRate = rate) } },
+                                            label = { Text("EE $rate%") }
+                                        )
+                                    }
+                                    CycleSkipMode.entries.forEach { skip ->
+                                        FilterChip(
+                                            selected = settings.cycleSkip == skip,
+                                            onClick = { onUpdateSettings { it.copy(cycleSkip = skip) } },
+                                            label = { Text(skip.label) }
+                                        )
+                                    }
+                                }
+
+                                SettingToggleRow(
+                                    title = "Fast Forward (${settings.fastForwardSpeed}x)",
+                                    subtitle = "Percepat game & cutscene",
+                                    checked = isFastForward
+                                ) { isFastForward = it }
+
+                                SettingToggleRow(
+                                    title = "Tampilkan Live FPS HUD",
+                                    subtitle = "Tampilkan FPS, renderer, dan thermal guard di layar",
+                                    checked = settings.showPerformanceHud
+                                ) { onUpdateSettings { s -> s.copy(showPerformanceHud = it) } }
+                            }
+
+                            PauseTab.STATES -> {
+                                Text("Save & Load State (Instan)", style = MaterialTheme.typography.titleMedium)
+                                for (slot in 1..3) {
+                                    val existing = saveStates.firstOrNull { it.slotIndex == slot }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("Save")
-                                        }
-                                        if (existing != null) {
-                                            Button(
-                                                onClick = {
-                                                    onLoadState(slot) { loaded ->
-                                                        toastFeedback = if (loaded != null) {
-                                                            "Slot $slot dimuat!"
-                                                        } else {
-                                                            "Slot $slot kosong"
-                                                        }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Slot $slot", style = MaterialTheme.typography.titleMedium)
+                                                Text(
+                                                    text = if (existing != null) {
+                                                        "${formatTimestamp(existing.timestampMillis)} • ${existing.backendUsed} ${existing.resolutionScale}x"
+                                                    } else {
+                                                        "Slot Kosong"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        onSaveState(slot, activeBackend.shortTag, activeScale)
+                                                        toastFeedback = "Tersimpan di Slot $slot"
                                                     }
-                                                    isPaused = false
+                                                ) {
+                                                    Text("Save")
                                                 }
-                                            ) {
-                                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Load")
+                                                if (existing != null) {
+                                                    Button(
+                                                        onClick = {
+                                                            onLoadState(slot) { loaded ->
+                                                                toastFeedback = if (loaded != null) {
+                                                                    "Slot $slot dimuat!"
+                                                                } else {
+                                                                    "Slot $slot kosong"
+                                                                }
+                                                            }
+                                                            isPaused = false
+                                                        }
+                                                    ) {
+                                                        Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Load")
+                                                    }
+                                                }
                                             }
                                         }
                                     }

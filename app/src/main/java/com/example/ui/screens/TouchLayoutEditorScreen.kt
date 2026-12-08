@@ -63,9 +63,9 @@ fun TouchLayoutEditorScreen(
                     color = Color.White
                 )
                 Text(
-                    text = "Seret D-Pad, Analog Kiri/Kanan, atau Tombol △○×□ ke posisi ternyamanmu.",
+                    text = "Seret D-Pad, Analog Kiri/Kanan, atau Tombol Aksi ke posisi ternyamanmu.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF94A3B8)
+                    color = Color(0xFFCBD5E1)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onResetLayout) {
