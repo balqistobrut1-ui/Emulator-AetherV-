@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -95,7 +94,9 @@ import com.example.ui.theme.StatusWarmAmber
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
@@ -170,23 +171,25 @@ fun PlaySessionScreen(
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            val coreReady = runCatching {
-                Ps2NativeBridge.initialize(context) && Ps2NativeBridge.nativeInit(
-                    backendCode = activeBackend.ordinal,
-                    resolutionScale = activeScale,
-                    eeCycleRate = eeRate,
-                    cycleSkipMode = skipMode.ordinal,
-                    mtvuEnabled = mtvu,
-                    asyncShader = settings.asyncShaderCompilation
-                )
-            }.getOrDefault(false)
+            val coreReady = withContext(Dispatchers.IO) {
+                runCatching {
+                    Ps2NativeBridge.initialize(context) && Ps2NativeBridge.nativeInit(
+                        backendCode = activeBackend.ordinal,
+                        resolutionScale = activeScale,
+                        eeCycleRate = eeRate,
+                        cycleSkipMode = skipMode.ordinal,
+                        mtvuEnabled = mtvu,
+                        asyncShader = settings.asyncShaderCompilation
+                    )
+                }.getOrDefault(false)
+            }
 
             if (coreReady) {
                 // Play! has its own HLE BIOS. Pass the SAF content URI directly through its
                 // ContentResolver bridge instead of handing native code an invalid raw FD path.
-                nativeBooted = runCatching {
-                    Ps2NativeBridge.nativeBootDiscUri(game.uriString)
-                }.getOrDefault(false)
+                nativeBooted = withContext(Dispatchers.IO) {
+                    runCatching { Ps2NativeBridge.nativeBootDiscUri(game.uriString) }.getOrDefault(false)
+                }
             }
         }
     }
