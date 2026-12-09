@@ -68,8 +68,9 @@ object Ps2NativeBridge {
     fun nativeBootDiscUri(uri: String): Boolean {
         if (!initialized || uri.isBlank()) return false
         return runCatching {
+            // Match upstream Play! lifecycle: boot the disc while paused.
+            // The VM must only resume after setupGsHandler() has attached a valid Surface.
             NativeInterop.bootDiskImage(uri)
-            NativeInterop.resumeVirtualMachine()
             true
         }.getOrDefault(false)
     }
