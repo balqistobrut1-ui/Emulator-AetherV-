@@ -1,5 +1,4 @@
 diff --git a/Source/ui_android/NativeInterop.cpp b/Source/ui_android/NativeInterop.cpp
-index 0000000..0000000 100644
 --- a/Source/ui_android/NativeInterop.cpp
 +++ b/Source/ui_android/NativeInterop.cpp
 @@ -1,4 +1,5 @@

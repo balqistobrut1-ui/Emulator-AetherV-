@@ -91,12 +91,21 @@ object Ps2NativeBridge {
 
     fun nativeSetSurface(surface: Surface?) {
         if (!initialized) return
-        if (surface == null || !surface.isValid) {
+        try {
+            if (surface == null || !surface.isValid) {
+                NativeInterop.pauseVirtualMachine()
+                return
+            }
+            NativeInterop.setupGsHandler(surface)
+            NativeInterop.resumeVirtualMachine()
+            lastStage = "surface-ready"
+            Log.i("AetherVNative", "Play! GS surface attached and VM resumed")
+        } catch (error: Throwable) {
+            lastStage = "surface-exception"
+            lastError = error.message ?: error.javaClass.name
+            Log.e("AetherVNative", "Failed to attach Play! GS surface", error)
             runCatching { NativeInterop.pauseVirtualMachine() }
-            return
         }
-        NativeInterop.setupGsHandler(surface)
-        NativeInterop.resumeVirtualMachine()
     }
 
     fun nativeLoadBiosFd(biosFd: Int): Boolean {
