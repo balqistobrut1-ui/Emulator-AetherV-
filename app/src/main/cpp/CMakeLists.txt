@@ -25,6 +25,37 @@ if(NOT EXISTS "${PLAY_SOURCE_DIR}/CMakeLists.txt" OR
     message(FATAL_ERROR "Play! source missing. Clone AetherV with --recurse-submodules.")
 endif()
 
+# Apply a small JNI safety patch to the pinned upstream Play! source. The upstream
+# boot path previously called ResetVirtualMachine() outside its exception handler,
+# allowing C++ exceptions to escape across JNI and terminate the Android process.
+set(PLAY_JNI_SAFETY_PATCH "${CMAKE_CURRENT_LIST_DIR}/../../../../patches/play-android-jni-safety.patch")
+execute_process(
+    COMMAND git apply --check "${PLAY_JNI_SAFETY_PATCH}"
+    WORKING_DIRECTORY "${PLAY_SOURCE_DIR}"
+    RESULT_VARIABLE PLAY_PATCH_CHECK
+    OUTPUT_QUIET ERROR_QUIET
+)
+if(PLAY_PATCH_CHECK EQUAL 0)
+    execute_process(
+        COMMAND git apply "${PLAY_JNI_SAFETY_PATCH}"
+        WORKING_DIRECTORY "${PLAY_SOURCE_DIR}"
+        RESULT_VARIABLE PLAY_PATCH_APPLY
+    )
+    if(NOT PLAY_PATCH_APPLY EQUAL 0)
+        message(FATAL_ERROR "Failed to apply Play! Android JNI safety patch.")
+    endif()
+else()
+    execute_process(
+        COMMAND git apply --reverse --check "${PLAY_JNI_SAFETY_PATCH}"
+        WORKING_DIRECTORY "${PLAY_SOURCE_DIR}"
+        RESULT_VARIABLE PLAY_PATCH_ALREADY_APPLIED
+        OUTPUT_QUIET ERROR_QUIET
+    )
+    if(NOT PLAY_PATCH_ALREADY_APPLIED EQUAL 0)
+        message(FATAL_ERROR "Play! JNI safety patch does not apply cleanly to the pinned source.")
+    endif()
+endif()
+
 # Add the upstream root, not Source/ui_android directly. This lets Play!
 # configure its core and Android frontend consistently. TARGET_PLATFORM_ANDROID
 # ensures Framework_OpenGl selects GLES/EGL instead of desktop OpenGL/GLEW.
