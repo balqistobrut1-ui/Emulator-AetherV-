@@ -27,7 +27,16 @@ android {
 
     externalNativeBuild {
       cmake {
+        // Mirrors upstream Play! build_android/build.gradle (NEON, exceptions+rtti, static STL).
+        arguments += listOf(
+          "-DANDROID_ARM_NEON=TRUE",
+          "-DANDROID_TOOLCHAIN=clang",
+          "-DANDROID_CPP_FEATURES=exceptions rtti",
+          "-DANDROID_STL=c++_static"
+        )
         cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
+        // Only the upstream Android frontend (libPlay.so) is needed.
+        targets += listOf("Play")
       }
     }
   }
@@ -85,6 +94,18 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+}
+
+// Play! reads per-game fixes (GameConfig.xml) through AAssetManager. Upstream copies the file into
+// its APK assets; do the same here from the pinned submodule, without touching app resources.
+val playGameConfigDir = layout.buildDirectory.dir("generated/play-assets")
+val copyPlayGameConfig by tasks.registering(Copy::class) {
+  from("${rootDir}/third_party/Play/GameConfig.xml")
+  into(playGameConfigDir)
+}
+android.sourceSets.getByName("main").assets.srcDir(playGameConfigDir)
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+  dependsOn(copyPlayGameConfig)
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
