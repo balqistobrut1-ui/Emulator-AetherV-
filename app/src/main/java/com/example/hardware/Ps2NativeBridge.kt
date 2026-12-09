@@ -1,11 +1,16 @@
 package com.example.hardware
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.Surface
+import android.widget.Toast
 import com.example.model.GraphicsBackend
 import com.virtualapplications.play.InputManager
 import com.virtualapplications.play.NativeInterop
 import com.virtualapplications.play.SettingsManager
+import com.virtualapplications.play.StatsManager
 import kotlin.math.roundToInt
 
 /**
@@ -16,8 +21,14 @@ import kotlin.math.roundToInt
  *  - BIOS memakai HLE bawaan, jadi nativeLoadBiosFd() hanya no-op.
  *  - Game dibuka lewat content:// URI (bootUri), bukan file descriptor.
  *  - Emulasi berjalan di thread Play! sendiri; nativeStepFrame() tidak melakukan apa-apa.
+ *
+ * BUILD DIAGNOSTIK: selama ~90 detik setelah boot, muncul Toast tiap 5 detik berisi status core
+ * (vm jalan/jeda, surface, jumlah frame GS, draw call, error terakhir). Juga ditulis ke logcat
+ * dengan tag "AetherV-Play".
  */
 object Ps2NativeBridge {
+
+    private const val TAG = "AetherV-Play"
 
     val isNativeCoreLoaded: Boolean
     val loadedCoreName: String
@@ -29,8 +40,8 @@ object Ps2NativeBridge {
             System.loadLibrary("Play")
             loaded = true
             name = "libPlay.so"
-        } catch (_: Throwable) {
-            // libPlay.so tidak ikut terbangun / gagal dimuat
+        } catch (t: Throwable) {
+            Log.e(TAG, "Gagal memuat libPlay.so", t)
         }
         isNativeCoreLoaded = loaded
         loadedCoreName = name
@@ -42,9 +53,15 @@ object Ps2NativeBridge {
     @Volatile private var surfaceReady = false
     @Volatile private var userPaused = false
     @Volatile private var inBackground = false
+    @Volatile private var running = false
+    @Volatile private var lastError = ""
 
     private var lastMask = 0
     private val lastAxes = FloatArray(4) { Float.NaN }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var diagRunnable: Runnable? = null
+    private var diagCount = 0
 
     // ID tombol Play! = urutan enum PS2::CControllerInfo::BUTTON (Source/ControllerInfo.h)
     private const val AXIS_LEFT_X = 0
@@ -74,6 +91,11 @@ object Ps2NativeBridge {
         else -> -1
     }
 
+    private fun fail(where: String, t: Throwable) {
+        lastError = "$where: ${t.javaClass.simpleName}: ${t.message}"
+        Log.e(TAG, lastError, t)
+    }
+
     /** Wajib dipanggil sebelum nativeInit() (butuh filesDir, assets, ContentResolver). */
     fun attach(context: Context) {
         appContext = context.applicationContext
@@ -89,12 +111,15 @@ object Ps2NativeBridge {
     ): Boolean {
         val ctx = appContext ?: return false
         if (!isNativeCoreLoaded) return false
+        stopDiagnostics()
         booted = false
         surfaceReady = false
         userPaused = false
+        running = false
         lastMask = 0
         lastAxes.fill(Float.NaN)
-        return runCatching {
+        lastError = ""
+        return try {
             NativeInterop.setFilesDirPath(ctx.filesDir.absolutePath)
             NativeInterop.setCacheDirPath(ctx.cacheDir.absolutePath)
             NativeInterop.setAssetManager(ctx.assets)
@@ -111,8 +136,12 @@ object Ps2NativeBridge {
                 resolutionScale.roundToInt().coerceIn(1, 8)
             )
             vmReady = true
+            Log.i(TAG, "nativeInit ok (vulkan=$useVulkan)")
             true
-        }.getOrDefault(false)
+        } catch (t: Throwable) {
+            fail("nativeInit", t)
+            false
+        }
     }
 
     /** Play! memakai BIOS HLE bawaan; file BIOS tidak dipakai. */
@@ -126,21 +155,37 @@ object Ps2NativeBridge {
     /** Boot ISO/CHD dari content:// URI (SAF). Panggil dari background thread. */
     fun bootUri(uriString: String): Boolean {
         if (!vmReady) return false
-        return runCatching {
+        return try {
             NativeInterop.bootDiskImage(uriString)
             booted = true
+            Log.i(TAG, "bootDiskImage ok: $uriString")
+            mainHandler.post { startDiagnostics() }
             true
-        }.getOrDefault(false)
+        } catch (t: Throwable) {
+            fail("bootDiskImage", t)
+            false
+        }
     }
 
     fun nativeSetSurface(surface: Surface?) {
         if (!vmReady || !booted) return
-        if (surface == null) {
+        if (surface == null || !surface.isValid) {
             surfaceReady = false
-            runCatching { NativeInterop.pauseVirtualMachine() }
+            try {
+                NativeInterop.pauseVirtualMachine()
+            } catch (t: Throwable) {
+                fail("pause(surface hilang)", t)
+            }
+            running = false
+            Log.i(TAG, "surface hilang -> vm dijeda")
             return
         }
-        runCatching { NativeInterop.setupGsHandler(surface) }
+        try {
+            NativeInterop.setupGsHandler(surface)
+            Log.i(TAG, "setupGsHandler ok")
+        } catch (t: Throwable) {
+            fail("setupGsHandler", t)
+        }
         surfaceReady = true
         applyRunState()
     }
@@ -159,12 +204,18 @@ object Ps2NativeBridge {
 
     private fun applyRunState() {
         if (!vmReady || !booted || !surfaceReady) return
-        runCatching {
+        try {
             if (userPaused || inBackground) {
                 NativeInterop.pauseVirtualMachine()
+                running = false
+                Log.i(TAG, "vm dijeda (userPaused=$userPaused, background=$inBackground)")
             } else {
                 NativeInterop.resumeVirtualMachine()
+                running = true
+                Log.i(TAG, "vm dijalankan")
             }
+        } catch (t: Throwable) {
+            fail("applyRunState", t)
         }
     }
 
@@ -208,6 +259,7 @@ object Ps2NativeBridge {
     fun nativeStepFrame(fastForwardMultiplier: Int): Float = 0f
 
     fun nativeStop() {
+        stopDiagnostics()
         if (!isNativeCoreLoaded || !vmReady) return
         runCatching {
             // Lepas semua tombol agar tidak ada input yang tersangkut ke game berikutnya.
@@ -218,7 +270,51 @@ object Ps2NativeBridge {
         booted = false
         surfaceReady = false
         userPaused = false
+        running = false
         lastMask = 0
         lastAxes.fill(Float.NaN)
+    }
+
+    // ---- Diagnostik sementara ----
+
+    private fun startDiagnostics() {
+        stopDiagnostics()
+        val ctx = appContext ?: return
+        diagCount = 0
+        try {
+            StatsManager.clearStats()
+        } catch (t: Throwable) {
+            fail("clearStats", t)
+        }
+        val r = object : Runnable {
+            override fun run() {
+                diagCount++
+                var frames = -1
+                var draws = -1
+                try {
+                    frames = StatsManager.getFrames()
+                    draws = StatsManager.getDrawCalls()
+                    StatsManager.clearStats()
+                } catch (t: Throwable) {
+                    fail("stats", t)
+                }
+                val msg = "Play! | vm=" + (if (running) "jalan" else "jeda") +
+                    " surface=" + (if (surfaceReady) "ya" else "tidak") +
+                    " frameGS(5dtk)=" + frames + " draw=" + draws +
+                    (if (lastError.isNotEmpty()) " ERR=" + lastError else "")
+                Log.w(TAG, msg)
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                if (booted && diagCount < 18) {
+                    mainHandler.postDelayed(this, 5000L)
+                }
+            }
+        }
+        diagRunnable = r
+        mainHandler.postDelayed(r, 5000L)
+    }
+
+    private fun stopDiagnostics() {
+        diagRunnable?.let { mainHandler.removeCallbacks(it) }
+        diagRunnable = null
     }
 }
