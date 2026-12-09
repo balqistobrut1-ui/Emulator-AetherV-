@@ -1,6 +1,7 @@
 package com.example.hardware
 
 import android.content.Context
+import android.util.Log
 import android.view.Surface
 import com.virtualapplications.play.InputManager
 import com.virtualapplications.play.NativeInterop
@@ -22,10 +23,15 @@ object Ps2NativeBridge {
     @Volatile
     private var initialized = false
 
+    @Volatile
+    var lastError: String? = null
+        private set
+
     @Synchronized
     fun initialize(context: Context): Boolean {
         if (!isNativeCoreLoaded) return false
-        return runCatching {
+        return try {
+            lastError = null
             if (!NativeInterop.isVirtualMachineCreated()) {
                 NativeInterop.setFilesDirPath(context.filesDir.absolutePath)
                 NativeInterop.setCacheDirPath(context.cacheDir.absolutePath)
@@ -34,8 +40,13 @@ object Ps2NativeBridge {
                 NativeInterop.createVirtualMachine()
             }
             initialized = NativeInterop.isVirtualMachineCreated()
+            if (!initialized) lastError = "Play! VM was not created."
             initialized
-        }.getOrDefault(false)
+        } catch (error: Throwable) {
+            lastError = error.message ?: error.javaClass.simpleName
+            Log.e("AetherVNative", "Play! VM initialization failed", error)
+            false
+        }
     }
 
     fun nativeInit(
@@ -67,12 +78,17 @@ object Ps2NativeBridge {
 
     fun nativeBootDiscUri(uri: String): Boolean {
         if (!initialized || uri.isBlank()) return false
-        return runCatching {
+        return try {
+            lastError = null
             // Match upstream Play! lifecycle: boot the disc while paused.
             // The VM must only resume after setupGsHandler() has attached a valid Surface.
             NativeInterop.bootDiskImage(uri)
             true
-        }.getOrDefault(false)
+        } catch (error: Throwable) {
+            lastError = error.message ?: error.javaClass.simpleName
+            Log.e("AetherVNative", "Play! failed to boot disc URI: $uri", error)
+            false
+        }
     }
 
     fun nativeSendInput(

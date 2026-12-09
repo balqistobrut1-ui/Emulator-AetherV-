@@ -401,7 +401,11 @@ fun PlaySessionScreen(
                                 color = Color(0xFFE2E8F0)
                             )
                             Text(
-                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
+                                text = if (Ps2NativeBridge.isNativeCoreLoaded) {
+                                    "Library ${Ps2NativeBridge.loadedCoreName} terdeteksi, tetapi VM atau boot ISO belum berhasil. Detail: ${Ps2NativeBridge.lastError ?: "Belum ada pesan error native."}"
+                                } else {
+                                    "Library native Play! tidak dapat dimuat. Periksa libPlay.so untuk arm64-v8a."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFFBBF24)
                             )
