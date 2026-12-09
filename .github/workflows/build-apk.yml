@@ -5,15 +5,31 @@ on:
     branches:
       - main
       - master
+      - feature/play-core
   workflow_dispatch:
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 150
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Checkout Play! core (pinned commit, recursive submodules)
+        uses: actions/checkout@v4
+        with:
+          repository: jpd002/Play-
+          ref: c15873b58aeaa6ae6dd0e2886b6d4804afa9c76d
+          path: third_party/Play-
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify Play! sources
+        run: |
+          ls -la third_party/Play-/CMakeLists.txt third_party/Play-/GameConfig.xml
+          ls third_party/Play-/deps
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -23,6 +39,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+
+      - name: Install NDK and CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;29.0.14206865" "cmake;3.31.1"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
