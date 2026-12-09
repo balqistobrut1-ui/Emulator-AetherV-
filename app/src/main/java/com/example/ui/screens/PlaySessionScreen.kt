@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -95,7 +94,9 @@ import com.example.ui.theme.StatusWarmAmber
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
@@ -170,27 +171,26 @@ fun PlaySessionScreen(
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            Ps2NativeBridge.nativeInit(
-                backendCode = activeBackend.ordinal,
-                resolutionScale = activeScale,
-                eeCycleRate = eeRate,
-                cycleSkipMode = skipMode.ordinal,
-                mtvuEnabled = mtvu,
-                asyncShader = settings.asyncShaderCompilation
-            )
-            if (activeBios != null) {
+            val coreReady = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                    }
+                    Ps2NativeBridge.initialize(context) && Ps2NativeBridge.nativeInit(
+                        backendCode = activeBackend.ordinal,
+                        resolutionScale = activeScale,
+                        eeCycleRate = eeRate,
+                        cycleSkipMode = skipMode.ordinal,
+                        mtvuEnabled = mtvu,
+                        asyncShader = settings.asyncShaderCompilation
+                    )
+                }.getOrDefault(false)
+            }
+
+            if (coreReady) {
+                // Play! has its own HLE BIOS. Pass the SAF content URI directly through its
+                // ContentResolver bridge instead of handing native code an invalid raw FD path.
+                nativeBooted = withContext(Dispatchers.IO) {
+                    runCatching { Ps2NativeBridge.nativeBootDiscUri(game.uriString) }.getOrDefault(false)
                 }
             }
-            val discOk = runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                } ?: false
-            }.getOrDefault(false)
-            nativeBooted = discOk
         }
     }
 
@@ -401,7 +401,11 @@ fun PlaySessionScreen(
                                 color = Color(0xFFE2E8F0)
                             )
                             Text(
-                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
+                                text = if (Ps2NativeBridge.isNativeCoreLoaded) {
+                                    "Library ${Ps2NativeBridge.loadedCoreName} terdeteksi. Tahap: ${Ps2NativeBridge.lastStage}. Detail: ${Ps2NativeBridge.lastError ?: "Native call belum menghasilkan exception."}"
+                                } else {
+                                    "Library native Play! tidak dapat dimuat. Periksa libPlay.so untuk arm64-v8a."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFFBBF24)
                             )
