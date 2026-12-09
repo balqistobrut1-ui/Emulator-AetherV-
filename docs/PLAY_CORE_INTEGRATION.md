@@ -38,3 +38,15 @@ The native VM creates the Play! sound handler through `CSH_OpenSL::HandlerFactor
 - Do not load both `aetherv_ps2` and `Play` and assume the existing AetherV JNI methods are now backed by Play!. The JNI signatures and lifecycle APIs are different.
 - Do not mark a disc as booted until Play!'s VM has actually been created and the boot request has completed without an exception.
 - Keep AetherV UI/layout/background unchanged.
+
+
+## Integration work in AetherV
+
+The Android app now configures Gradle externalNativeBuild to compile the upstream
+`Source/ui_android` target named `Play` for `arm64-v8a`. The AetherV Kotlin
+bridge forwards SAF content URIs through Play!'s ContentResolver JNI integration,
+initializes the Play! VM, attaches its GS handler to AetherV's existing SurfaceView,
+and forwards controller buttons/axes through Play!'s InputManager.
+
+This is source integration only. A successful Android NDK build and on-device
+boot test are still required before the app can be described as playable.

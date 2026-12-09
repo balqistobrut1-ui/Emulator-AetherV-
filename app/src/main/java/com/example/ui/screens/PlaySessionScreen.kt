@@ -170,27 +170,24 @@ fun PlaySessionScreen(
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            Ps2NativeBridge.nativeInit(
-                backendCode = activeBackend.ordinal,
-                resolutionScale = activeScale,
-                eeCycleRate = eeRate,
-                cycleSkipMode = skipMode.ordinal,
-                mtvuEnabled = mtvu,
-                asyncShader = settings.asyncShaderCompilation
-            )
-            if (activeBios != null) {
-                runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                    }
-                }
-            }
-            val discOk = runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                } ?: false
+            val coreReady = runCatching {
+                Ps2NativeBridge.initialize(context) && Ps2NativeBridge.nativeInit(
+                    backendCode = activeBackend.ordinal,
+                    resolutionScale = activeScale,
+                    eeCycleRate = eeRate,
+                    cycleSkipMode = skipMode.ordinal,
+                    mtvuEnabled = mtvu,
+                    asyncShader = settings.asyncShaderCompilation
+                )
             }.getOrDefault(false)
-            nativeBooted = discOk
+
+            if (coreReady) {
+                // Play! has its own HLE BIOS. Pass the SAF content URI directly through its
+                // ContentResolver bridge instead of handing native code an invalid raw FD path.
+                nativeBooted = runCatching {
+                    Ps2NativeBridge.nativeBootDiscUri(game.uriString)
+                }.getOrDefault(false)
+            }
         }
     }
 

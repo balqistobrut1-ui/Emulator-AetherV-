@@ -51,8 +51,13 @@ object Ps2NativeBridge {
     }
 
     fun nativeSetSurface(surface: Surface?) {
-        if (!initialized || surface == null || !surface.isValid) return
+        if (!initialized) return
+        if (surface == null || !surface.isValid) {
+            runCatching { NativeInterop.pauseVirtualMachine() }
+            return
+        }
         NativeInterop.setupGsHandler(surface)
+        NativeInterop.resumeVirtualMachine()
     }
 
     fun nativeLoadBiosFd(biosFd: Int): Boolean {
