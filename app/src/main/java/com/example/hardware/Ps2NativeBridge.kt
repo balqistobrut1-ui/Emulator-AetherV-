@@ -27,10 +27,19 @@ object Ps2NativeBridge {
     var lastError: String? = null
         private set
 
+    @Volatile
+    var lastStage: String = "Belum dimulai"
+        private set
+
     @Synchronized
     fun initialize(context: Context): Boolean {
-        if (!isNativeCoreLoaded) return false
+        if (!isNativeCoreLoaded) {
+            lastStage = "load-library"
+            lastError = "Library libPlay.so tidak berhasil dimuat."
+            return false
+        }
         return try {
+            lastStage = "initialize"
             lastError = null
             if (!NativeInterop.isVirtualMachineCreated()) {
                 NativeInterop.setFilesDirPath(context.filesDir.absolutePath)
@@ -40,10 +49,12 @@ object Ps2NativeBridge {
                 NativeInterop.createVirtualMachine()
             }
             initialized = NativeInterop.isVirtualMachineCreated()
-            if (!initialized) lastError = "Play! VM was not created."
+            if (!initialized) lastError = "Play! VM was not created (isVirtualMachineCreated=false)."
+            Log.i("AetherVNative", "initialize completed: vmCreated=$initialized")
             initialized
         } catch (error: Throwable) {
-            lastError = error.message ?: error.javaClass.simpleName
+            lastStage = "initialize-exception"
+            lastError = error.message ?: error.javaClass.name
             Log.e("AetherVNative", "Play! VM initialization failed", error)
             false
         }
@@ -58,7 +69,24 @@ object Ps2NativeBridge {
         asyncShader: Boolean
     ): Boolean {
         // Play! currently selects its renderer/audio preferences through its own AppConfig.
-        return initialized && NativeInterop.isVirtualMachineCreated()
+        return try {
+            val created = initialized && NativeInterop.isVirtualMachineCreated()
+            if (!created) {
+                lastStage = "native-init"
+                val vmCreated = runCatching { NativeInterop.isVirtualMachineCreated() }.getOrDefault(false)
+                lastError = "VM belum siap: initialized=$initialized, vmCreated=$vmCreated"
+                Log.e("AetherVNative", lastError!!)
+            } else {
+                lastStage = "vm-ready"
+                Log.i("AetherVNative", "VM ready")
+            }
+            created
+        } catch (error: Throwable) {
+            lastStage = "native-init-exception"
+            lastError = error.message ?: error.javaClass.name
+            Log.e("AetherVNative", "nativeInit failed", error)
+            false
+        }
     }
 
     fun nativeSetSurface(surface: Surface?) {
@@ -77,15 +105,25 @@ object Ps2NativeBridge {
     }
 
     fun nativeBootDiscUri(uri: String): Boolean {
-        if (!initialized || uri.isBlank()) return false
+        if (!initialized || uri.isBlank()) {
+            lastStage = "boot-precondition"
+            lastError = "Boot dibatalkan: initialized=$initialized, uriBlank=${uri.isBlank()}"
+            Log.e("AetherVNative", lastError!!)
+            return false
+        }
         return try {
+            lastStage = "boot-disk-image"
             lastError = null
             // Match upstream Play! lifecycle: boot the disc while paused.
             // The VM must only resume after setupGsHandler() has attached a valid Surface.
+            Log.i("AetherVNative", "Calling Play! bootDiskImage; uriScheme=${runCatching { android.net.Uri.parse(uri).scheme }.getOrNull()}")
             NativeInterop.bootDiskImage(uri)
+            lastStage = "boot-call-returned"
+            Log.i("AetherVNative", "Play! bootDiskImage returned without Java exception")
             true
         } catch (error: Throwable) {
-            lastError = error.message ?: error.javaClass.simpleName
+            lastStage = "boot-exception"
+            lastError = error.message ?: error.javaClass.name
             Log.e("AetherVNative", "Play! failed to boot disc URI: $uri", error)
             false
         }

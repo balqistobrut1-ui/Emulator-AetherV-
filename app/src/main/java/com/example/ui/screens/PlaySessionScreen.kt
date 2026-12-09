@@ -402,7 +402,7 @@ fun PlaySessionScreen(
                             )
                             Text(
                                 text = if (Ps2NativeBridge.isNativeCoreLoaded) {
-                                    "Library ${Ps2NativeBridge.loadedCoreName} terdeteksi, tetapi VM atau boot ISO belum berhasil. Detail: ${Ps2NativeBridge.lastError ?: "Belum ada pesan error native."}"
+                                    "Library ${Ps2NativeBridge.loadedCoreName} terdeteksi. Tahap: ${Ps2NativeBridge.lastStage}. Detail: ${Ps2NativeBridge.lastError ?: "Native call belum menghasilkan exception."}"
                                 } else {
                                     "Library native Play! tidak dapat dimuat. Periksa libPlay.so untuk arm64-v8a."
                                 },
