@@ -165,7 +165,9 @@ fun PlaySessionScreen(
     }
 
     // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
-    LaunchedEffect(game.id, activeBios?.id) {
+    // Keyed on the game only: Play! uses its built-in HLE BIOS, so changing the selected BIOS
+    // must not tear down and re-boot a running session.
+    LaunchedEffect(game.id) {
         discInfo = Ps2DiscReader.inspectIso(context, game.uriString)
         if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
@@ -283,7 +285,8 @@ fun PlaySessionScreen(
                         SurfaceView(ctx).apply {
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    // Intentionally empty: the surface has no size/format yet.
+                                    // Play! attaches in surfaceChanged(), like upstream EmulatorActivity.
                                 }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                                     Ps2NativeBridge.nativeSetSurface(holder.surface)
@@ -424,15 +427,13 @@ fun PlaySessionScreen(
             )
         }
 
-        // Top Live Performance HUD & Quick Action Bar
+        // Top Live Performance HUD (center) & Quick Action Bar (end)
         if (!isEditingTouchInGame) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 if (settings.showPerformanceHud) {
                     val thermalColor = when {
@@ -440,31 +441,63 @@ fun PlaySessionScreen(
                         thermalStatus >= 2 -> StatusWarmAmber
                         else -> StatusOptimalGreen
                     }
+                    // Play! only ships Vulkan and OpenGL ES renderers; SOFTWARE falls back to OpenGL.
+                    val hudBackendLabel = when (activeBackend) {
+                        GraphicsBackend.VULKAN -> "Vulkan"
+                        else -> "OpenGL"
+                    }
+                    val hudSpeed = if (isFastForward) settings.fastForwardSpeed else 1
                     Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .testTag("play_hud_top_center"),
                         shape = RoundedCornerShape(10.dp),
                         color = Color.Black.copy(alpha = 0.72f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = String.format("%.1f FPS", fps),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = thermalColor
-                            )
-                            Text(
-                                text = String.format("%.1fms", frameMs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "${activeBackend.shortTag} ${activeScale}x",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF93C5FD)
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = String.format("%.1f FPS", fps),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = thermalColor
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = String.format("%.1f ms", frameMs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = "$hudBackendLabel ${activeScale}x",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF93C5FD)
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Speed,
+                                        contentDescription = "Kecepatan emulasi",
+                                        tint = if (isFastForward) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${hudSpeed}x",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isFastForward) Color(0xFF60A5FA) else Color.White
+                                    )
+                                }
+                            }
                             if (settings.thermalGuardEnabled && thermalStatus >= 3) {
                                 Text(
                                     text = "THERMAL GUARD",
@@ -474,11 +507,10 @@ fun PlaySessionScreen(
                             }
                         }
                     }
-                } else {
-                    Spacer(Modifier.width(1.dp))
                 }
 
                 Row(
+                    modifier = Modifier.align(Alignment.TopEnd),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -589,7 +621,7 @@ fun PlaySessionScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 56.dp),
+                    .padding(top = 68.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = Color(0xFF1E293B).copy(alpha = 0.94f)
             ) {
