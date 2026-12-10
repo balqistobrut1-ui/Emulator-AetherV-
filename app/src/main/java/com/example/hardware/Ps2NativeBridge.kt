@@ -40,6 +40,12 @@ object Ps2NativeBridge {
     @Volatile
     private var bootCompleted = false
 
+    @Volatile
+    private var surfaceAttached = false
+
+    @Volatile
+    private var userPaused = false
+
     private var appContext: Context? = null
 
     @Volatile
@@ -140,16 +146,21 @@ object Ps2NativeBridge {
         if (!initialized) return
         try {
             if (surface == null || !surface.isValid) {
+                surfaceAttached = false
                 NativeInterop.pauseVirtualMachine()
+                lastStage = "surface-detached"
                 return
             }
             NativeInterop.setupGsHandler(surface)
+            surfaceAttached = true
             lastStage = "surface-ready"
-            if (bootCompleted) {
+            if (bootCompleted && !userPaused) {
                 NativeInterop.resumeVirtualMachine()
+                lastStage = "running"
                 Log.i(TAG, "Play! GS surface attached and VM resumed")
             } else {
-                Log.w(TAG, "Surface attached before a successful boot; VM left paused")
+                NativeInterop.pauseVirtualMachine()
+                Log.i(TAG, "Play! GS surface attached; VM remains paused")
             }
         } catch (error: Throwable) {
             lastStage = "surface-exception"
@@ -252,8 +263,28 @@ object Ps2NativeBridge {
 
     fun nativeStepFrame(fastForwardMultiplier: Int): Float = 0f
 
+    /** Pause/resume only after a valid GS surface is attached. */
+    fun setPaused(paused: Boolean) {
+        userPaused = paused
+        if (!initialized || !bootCompleted || !surfaceAttached) return
+        runCatching {
+            if (paused) {
+                NativeInterop.pauseVirtualMachine()
+                lastStage = "paused"
+            } else {
+                NativeInterop.resumeVirtualMachine()
+                lastStage = "running"
+            }
+        }.onFailure {
+            lastError = it.message ?: it.javaClass.name
+            Log.e(TAG, "Failed to change Play! pause state", it)
+        }
+    }
+
     fun nativeStop() {
         bootCompleted = false
+        surfaceAttached = false
+        userPaused = true
         if (initialized && NativeInterop.isVirtualMachineCreated()) {
             runCatching { NativeInterop.pauseVirtualMachine() }
         }
