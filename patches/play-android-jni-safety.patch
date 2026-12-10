@@ -7,7 +7,7 @@ diff --git a/Source/ui_android/NativeInterop.cpp b/Source/ui_android/NativeInter
  #include <cassert>
  #include <android/native_window.h>
  #include <android/native_window_jni.h>
-@@ -90,20 +91,33 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setContentResolver(JNIEnv* env, jclass clazz, jobject contentResolverJava)
+@@ -90,15 +91,26 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setContentResolver(JNIEnv* env, jclass clazz, jobject contentResolverJava)
  
  extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_createVirtualMachine(JNIEnv* env, jobject obj)
  {
@@ -43,7 +43,7 @@ diff --git a/Source/ui_android/NativeInterop.cpp b/Source/ui_android/NativeInter
 +		if(exceptionClass != nullptr) env->ThrowNew(exceptionClass, exception.what());
 +	}
  }
-@@ -153,13 +167,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_bootDiskImage(JNIEnv* env, jobject obj, jstring selectedFilePath)
+@@ -153,9 +165,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_bootDiskImage(JNIEnv* env, jobject obj, jstring selectedFilePath)
  {
 -	assert(g_virtualMachine != nullptr);
 -	CAppConfig::GetInstance().SetPreferencePath(PREF_PS2_CDROM0_PATH, GetStringFromJstring(env, selectedFilePath));
@@ -61,7 +61,7 @@ diff --git a/Source/ui_android/NativeInterop.cpp b/Source/ui_android/NativeInter
  		g_virtualMachine->m_ee->m_os->BootFromCDROM();
  	}
  	catch(const std::exception& exception)
-@@ -170,6 +189,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setupGsHandler(JNIEnv* env, jobject obj, jobject surface)
+@@ -170,5 +187,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setupGsHandler(JNIEnv* env, jobject obj, jobject surface)
  {
 +	if(g_virtualMachine == nullptr)
 +	{
@@ -76,7 +76,7 @@ diff --git a/Source/ui_android/NativeInterop.cpp b/Source/ui_android/NativeInter
  	auto gsHandler = g_virtualMachine->GetGSHandler();
  	int gsHandlerId = CAppConfig::GetInstance().GetPreferenceInteger(PREF_VIDEO_GS_HANDLER);
  	bool recreateNeeded = (gsHandler == nullptr) || (g_currentGsHandlerId != gsHandlerId);
-@@ -197,6 +221,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setupGsHandler(JNIEnv* env, jobject obj, jobject surface)
+@@ -197,3 +223,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setupGsHandler(JNIEnv* env, jobject obj, jobject surface)
  		}
  	}
 +	}
