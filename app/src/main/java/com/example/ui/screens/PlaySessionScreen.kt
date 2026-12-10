@@ -204,6 +204,14 @@ fun PlaySessionScreen(
         }
     }
 
+    // Keep the actual Play! VM in sync with AetherV's pause menu and touch-layout editor.
+    // The bridge defers resume until a valid render Surface is attached.
+    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+        }
+    }
+
     LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
         var lastFrameNs = 0L
         var framesInWindow = 0
