@@ -7,6 +7,7 @@ import android.view.Surface
 import com.virtualapplications.play.InputManager
 import com.virtualapplications.play.NativeInterop
 import com.virtualapplications.play.SettingsManager
+import kotlin.math.roundToInt
 
 /**
  * Thin adapter over the upstream Play! Android JNI API.
@@ -47,6 +48,9 @@ object Ps2NativeBridge {
     private var userPaused = false
 
     private var appContext: Context? = null
+
+    @Volatile
+    private var currentSurface: Surface? = null
 
     @Volatile
     var lastError: String? = null
@@ -123,7 +127,7 @@ object Ps2NativeBridge {
                 SettingsManager.setPreferenceInteger(PREF_VIDEO_GS_HANDLER, handler)
                 SettingsManager.setPreferenceInteger(
                     PREF_OPENGL_RESOLUTION_FACTOR,
-                    resolutionScale.toInt().coerceIn(1, 8)
+                    resolutionScale.roundToInt().coerceIn(1, 8)
                 )
                 NativeInterop.notifyPreferencesChanged()
             }.onFailure { Log.w(TAG, "Applying Play! preferences failed (non-fatal)", it) }
@@ -147,10 +151,12 @@ object Ps2NativeBridge {
         try {
             if (surface == null || !surface.isValid) {
                 surfaceAttached = false
+                currentSurface = null
                 NativeInterop.pauseVirtualMachine()
                 lastStage = "surface-detached"
                 return
             }
+            currentSurface = surface
             NativeInterop.setupGsHandler(surface)
             surfaceAttached = true
             lastStage = "surface-ready"
@@ -266,6 +272,48 @@ object Ps2NativeBridge {
 
     fun nativeStepFrame(fastForwardMultiplier: Int): Float = 0f
 
+    /**
+     * Apply renderer changes from the in-game graphics tab.
+     * Play!'s Android JNI recreates the GS handler when setupGsHandler receives a
+     * surface and the stored video.gshandler preference has changed.
+     */
+    @Synchronized
+    fun applyGraphicsSettings(backendCode: Int, resolutionScale: Float): Boolean {
+        if (!initialized || !NativeInterop.isVirtualMachineCreated()) return false
+        return try {
+            val handler = if (backendCode == com.example.model.GraphicsBackend.VULKAN.ordinal) {
+                GS_HANDLER_VULKAN
+            } else {
+                GS_HANDLER_OPENGL
+            }
+            SettingsManager.setPreferenceInteger(PREF_VIDEO_GS_HANDLER, handler)
+            SettingsManager.setPreferenceInteger(
+                PREF_OPENGL_RESOLUTION_FACTOR,
+                resolutionScale.roundToInt().coerceIn(1, 8)
+            )
+            SettingsManager.save()
+            NativeInterop.notifyPreferencesChanged()
+
+            val surface = currentSurface
+            if (surface != null && surface.isValid) {
+                val wasPaused = userPaused
+                NativeInterop.pauseVirtualMachine()
+                NativeInterop.setupGsHandler(surface)
+                surfaceAttached = true
+                if (bootCompleted && !wasPaused) NativeInterop.resumeVirtualMachine()
+            }
+            lastStage = "graphics-applied"
+            lastError = null
+            Log.i(TAG, "Applied graphics settings: handler=$handler scale=$resolutionScale")
+            true
+        } catch (error: Throwable) {
+            lastStage = "graphics-apply-exception"
+            lastError = error.message ?: error.javaClass.name
+            Log.e(TAG, "Failed to apply in-game graphics settings", error)
+            false
+        }
+    }
+
     /** Pause/resume only after a valid GS surface is attached. */
     fun setPaused(paused: Boolean) {
         userPaused = paused
@@ -287,6 +335,7 @@ object Ps2NativeBridge {
     fun nativeStop() {
         bootCompleted = false
         surfaceAttached = false
+        currentSurface = null
         userPaused = true
         if (initialized && NativeInterop.isVirtualMachineCreated()) {
             runCatching { NativeInterop.pauseVirtualMachine() }
