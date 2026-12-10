@@ -13,9 +13,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: armsx2-core-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build-armsx2-core:
@@ -43,6 +40,10 @@ jobs:
           test -f third_party/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt
           git -C third_party/ARMSX2 rev-parse HEAD
           git -C third_party/ARMSX2 submodule status --recursive
+
+      - name: Sync shaderc pinned third-party dependencies
+        working-directory: third_party/ARMSX2/platforms/android/app/src/main/cpp/3rdparty/shaderc
+        run: python3 utils/git-sync-deps
 
       - name: Configure native core
         run: |
