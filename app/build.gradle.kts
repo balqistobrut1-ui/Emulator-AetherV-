@@ -103,7 +103,9 @@ val copyPlayGameConfig by tasks.registering(Copy::class) {
   from("${rootDir}/third_party/Play/GameConfig.xml")
   into(playGameConfigDir)
 }
-android.sourceSets.getByName("main").assets.srcDir(playGameConfigDir)
+// AGP 9 rejects Provider<Directory> in sourceSets (android.sourceset.disallowProvider), so pass a plain
+// File. The task dependency is declared explicitly on the merge*Assets tasks below.
+android.sourceSets.getByName("main").assets.srcDir(playGameConfigDir.get().asFile)
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
   dependsOn(copyPlayGameConfig)
 }
