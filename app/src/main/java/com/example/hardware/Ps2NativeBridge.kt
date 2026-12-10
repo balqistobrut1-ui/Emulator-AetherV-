@@ -273,9 +273,9 @@ object Ps2NativeBridge {
     fun nativeStepFrame(fastForwardMultiplier: Int): Float = 0f
 
     /**
-     * Apply renderer changes from the in-game graphics tab.
-     * Play!'s Android JNI recreates the GS handler when setupGsHandler receives a
-     * surface and the stored video.gshandler preference has changed.
+     * Store renderer preferences for the next VM/GS session.
+     * Do not destroy/recreate a live GS handler: Play!'s Android JNI owns the
+     * native window and renderer threads, and hot-swapping them can crash drivers.
      */
     @Synchronized
     fun applyGraphicsSettings(backendCode: Int, resolutionScale: Float): Boolean {
@@ -292,24 +292,14 @@ object Ps2NativeBridge {
                 resolutionScale.roundToInt().coerceIn(1, 8)
             )
             SettingsManager.save()
-            NativeInterop.notifyPreferencesChanged()
-
-            val surface = currentSurface
-            if (surface != null && surface.isValid) {
-                val wasPaused = userPaused
-                NativeInterop.pauseVirtualMachine()
-                NativeInterop.setupGsHandler(surface)
-                surfaceAttached = true
-                if (bootCompleted && !wasPaused) NativeInterop.resumeVirtualMachine()
-            }
-            lastStage = "graphics-applied"
+            lastStage = "graphics-pending-restart"
             lastError = null
-            Log.i(TAG, "Applied graphics settings: handler=$handler scale=$resolutionScale")
+            Log.i(TAG, "Stored graphics settings for next session: handler=$handler scale=$resolutionScale")
             true
         } catch (error: Throwable) {
-            lastStage = "graphics-apply-exception"
+            lastStage = "graphics-settings-exception"
             lastError = error.message ?: error.javaClass.name
-            Log.e(TAG, "Failed to apply in-game graphics settings", error)
+            Log.e(TAG, "Failed to store graphics settings", error)
             false
         }
     }
