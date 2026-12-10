@@ -35,6 +35,9 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
 
+      - name: Install Rust Android target for librashader
+        run: rustup target add aarch64-linux-android
+
       - name: Verify pinned ARMSX2 checkout
         run: |
           test -f third_party/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt
