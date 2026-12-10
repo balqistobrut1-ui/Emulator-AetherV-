@@ -602,6 +602,30 @@ fun PlaySessionScreen(
             }
         }
 
+        if (nativeBooted && elapsedSeconds >= 8L && fps <= 0f && !isPaused && !isEditingTouchInGame) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(0.82f),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xEE111827),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Belum ada frame dari game", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("Tahap engine: ${Ps2NativeBridge.lastStage}", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        Ps2NativeBridge.lastError ?: "Boot dipanggil, tetapi GS belum melaporkan frame. Buka menu jeda untuk mencoba renderer lain.",
+                        color = Color(0xFFE2E8F0),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
         if ((showTouchOverlay || isEditingTouchInGame) && !isPaused) {
             VirtualDualShockOverlay(
                 settings = settings,
