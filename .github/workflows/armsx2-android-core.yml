@@ -44,6 +44,10 @@ jobs:
           git -C third_party/ARMSX2 rev-parse HEAD
           git -C third_party/ARMSX2 submodule status --recursive
 
+      - name: Sync shaderc pinned third-party dependencies
+        working-directory: third_party/ARMSX2/platforms/android/app/src/main/cpp/3rdparty/shaderc
+        run: python3 utils/git-sync-deps
+
       - name: Configure native core
         run: |
           cmake -S third_party/ARMSX2/platforms/android/app/src/main/cpp \
