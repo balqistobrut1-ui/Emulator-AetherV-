@@ -1,17 +1,31 @@
 package com.example.hardware
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import android.view.Surface
 import com.virtualapplications.play.InputManager
 import com.virtualapplications.play.NativeInterop
+import com.virtualapplications.play.SettingsManager
 
 /**
  * Thin adapter over the upstream Play! Android JNI API.
  * The emulator owns its VM/render/audio threads; AetherV only forwards lifecycle,
  * Surface, disc URI and controller state.
+ *
+ * Lifecycle (mirrors upstream VirtualMachineManager + EmulatorActivity):
+ *   initialize() -> nativeInit() -> nativeBootDiscUri() [VM paused]
+ *   -> nativeSetSurface(surface) [setupGsHandler + resume] -> nativeStop() [pause]
  */
 object Ps2NativeBridge {
+    private const val TAG = "AetherVNative"
+
+    // Preference keys/values registered by Play!'s NativeInterop.cpp / GSH_OpenGL.h
+    private const val PREF_VIDEO_GS_HANDLER = "video.gshandler"
+    private const val GS_HANDLER_OPENGL = 0
+    private const val GS_HANDLER_VULKAN = 1
+    private const val PREF_OPENGL_RESOLUTION_FACTOR = "renderer.opengl.resfactor"
+
     val isNativeCoreLoaded: Boolean = runCatching {
         Class.forName("com.virtualapplications.play.NativeInterop")
         true
@@ -24,12 +38,24 @@ object Ps2NativeBridge {
     private var initialized = false
 
     @Volatile
+    private var bootCompleted = false
+
+    private var appContext: Context? = null
+
+    @Volatile
     var lastError: String? = null
         private set
 
     @Volatile
     var lastStage: String = "Belum dimulai"
         private set
+
+    // Input change detection: avoid ~20 JNI calls per frame when nothing changed.
+    private var lastMask = -1
+    private val lastAxes = floatArrayOf(Float.NaN, Float.NaN, Float.NaN, Float.NaN)
+
+    // AetherV Ps2Button ordinal -> Play! InputManagerConstants button IDs.
+    private val buttonMap = intArrayOf(4, 5, 6, 7, 11, 12, 13, 10, 14, 15, 16, 17, 18, 19, 9, 8)
 
     @Synchronized
     fun initialize(context: Context): Boolean {
@@ -41,6 +67,7 @@ object Ps2NativeBridge {
         return try {
             lastStage = "initialize"
             lastError = null
+            appContext = context.applicationContext
             if (!NativeInterop.isVirtualMachineCreated()) {
                 NativeInterop.setFilesDirPath(context.filesDir.absolutePath)
                 NativeInterop.setCacheDirPath(context.cacheDir.absolutePath)
@@ -50,16 +77,20 @@ object Ps2NativeBridge {
             }
             initialized = NativeInterop.isVirtualMachineCreated()
             if (!initialized) lastError = "Play! VM was not created (isVirtualMachineCreated=false)."
-            Log.i("AetherVNative", "initialize completed: vmCreated=$initialized")
+            Log.i(TAG, "initialize completed: vmCreated=$initialized")
             initialized
         } catch (error: Throwable) {
             lastStage = "initialize-exception"
             lastError = error.message ?: error.javaClass.name
-            Log.e("AetherVNative", "Play! VM initialization failed", error)
+            Log.e(TAG, "Play! VM initialization failed", error)
             false
         }
     }
 
+    /**
+     * Applies AetherV's renderer choice to Play!'s own preferences and verifies that the VM exists.
+     * Play! has no software renderer on Android, so SOFTWARE falls back to OpenGL ES.
+     */
     fun nativeInit(
         backendCode: Int,
         resolutionScale: Float,
@@ -68,27 +99,43 @@ object Ps2NativeBridge {
         mtvuEnabled: Boolean,
         asyncShader: Boolean
     ): Boolean {
-        // Play! currently selects its renderer/audio preferences through its own AppConfig.
         return try {
             val created = initialized && NativeInterop.isVirtualMachineCreated()
             if (!created) {
                 lastStage = "native-init"
                 val vmCreated = runCatching { NativeInterop.isVirtualMachineCreated() }.getOrDefault(false)
                 lastError = "VM belum siap: initialized=$initialized, vmCreated=$vmCreated"
-                Log.e("AetherVNative", lastError!!)
-            } else {
-                lastStage = "vm-ready"
-                Log.i("AetherVNative", "VM ready")
+                Log.e(TAG, lastError!!)
+                return false
             }
-            created
+            val handler = if (backendCode == com.example.model.GraphicsBackend.VULKAN.ordinal) {
+                GS_HANDLER_VULKAN
+            } else {
+                GS_HANDLER_OPENGL
+            }
+            runCatching {
+                SettingsManager.setPreferenceInteger(PREF_VIDEO_GS_HANDLER, handler)
+                SettingsManager.setPreferenceInteger(
+                    PREF_OPENGL_RESOLUTION_FACTOR,
+                    resolutionScale.toInt().coerceIn(1, 8)
+                )
+                NativeInterop.notifyPreferencesChanged()
+            }.onFailure { Log.w(TAG, "Applying Play! preferences failed (non-fatal)", it) }
+            lastStage = "vm-ready"
+            Log.i(TAG, "VM ready; gsHandler=$handler scale=$resolutionScale")
+            true
         } catch (error: Throwable) {
             lastStage = "native-init-exception"
             lastError = error.message ?: error.javaClass.name
-            Log.e("AetherVNative", "nativeInit failed", error)
+            Log.e(TAG, "nativeInit failed", error)
             false
         }
     }
 
+    /**
+     * Attach/detach the render surface. Call from SurfaceHolder.surfaceChanged() (like upstream
+     * EmulatorActivity), not from surfaceCreated(): the surface has no size/format yet there.
+     */
     fun nativeSetSurface(surface: Surface?) {
         if (!initialized) return
         try {
@@ -97,13 +144,17 @@ object Ps2NativeBridge {
                 return
             }
             NativeInterop.setupGsHandler(surface)
-            NativeInterop.resumeVirtualMachine()
             lastStage = "surface-ready"
-            Log.i("AetherVNative", "Play! GS surface attached and VM resumed")
+            if (bootCompleted) {
+                NativeInterop.resumeVirtualMachine()
+                Log.i(TAG, "Play! GS surface attached and VM resumed")
+            } else {
+                Log.w(TAG, "Surface attached before a successful boot; VM left paused")
+            }
         } catch (error: Throwable) {
             lastStage = "surface-exception"
             lastError = error.message ?: error.javaClass.name
-            Log.e("AetherVNative", "Failed to attach Play! GS surface", error)
+            Log.e(TAG, "Failed to attach Play! GS surface", error)
             runCatching { NativeInterop.pauseVirtualMachine() }
         }
     }
@@ -113,27 +164,57 @@ object Ps2NativeBridge {
         return initialized && biosFd >= 0
     }
 
+    /** Checks the SAF grant is still valid before native code tries (and silently fails) to open it. */
+    private fun preflightReadable(uriString: String): String? {
+        if (!uriString.startsWith("content://")) return null
+        val context = appContext ?: return "Context belum tersedia."
+        return try {
+            val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
+            if (pfd == null) {
+                "File game tidak bisa dibuka (provider mengembalikan null)."
+            } else {
+                pfd.close()
+                null
+            }
+        } catch (error: SecurityException) {
+            "Izin akses file hilang. Pilih ulang file/folder game dari Library."
+        } catch (error: Exception) {
+            "File game tidak bisa dibaca: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
+
     fun nativeBootDiscUri(uri: String): Boolean {
+        bootCompleted = false
         if (!initialized || uri.isBlank()) {
             lastStage = "boot-precondition"
             lastError = "Boot dibatalkan: initialized=$initialized, uriBlank=${uri.isBlank()}"
-            Log.e("AetherVNative", lastError!!)
+            Log.e(TAG, lastError!!)
+            return false
+        }
+        preflightReadable(uri)?.let { reason ->
+            lastStage = "boot-preflight"
+            lastError = reason
+            Log.e(TAG, "Preflight failed: $reason")
             return false
         }
         return try {
             lastStage = "boot-disk-image"
             lastError = null
-            // Match upstream Play! lifecycle: boot the disc while paused.
-            // The VM must only resume after setupGsHandler() has attached a valid Surface.
-            Log.i("AetherVNative", "Calling Play! bootDiskImage; uriScheme=${runCatching { android.net.Uri.parse(uri).scheme }.getOrNull()}")
-            NativeInterop.bootDiskImage(uri)
+            val playPath = PlayBootPath.fromUriString(uri)
+            // Match upstream Play! lifecycle: the VM is reset and left paused here. It is resumed
+            // only after setupGsHandler() has attached a valid Surface.
+            Log.i(TAG, "Calling Play! bootDiskImage; scheme=${Uri.parse(uri).scheme}")
+            NativeInterop.bootDiskImage(playPath)
             lastStage = "boot-call-returned"
-            Log.i("AetherVNative", "Play! bootDiskImage returned without Java exception")
+            bootCompleted = true
+            lastMask = -1
+            lastAxes.fill(Float.NaN)
+            Log.i(TAG, "Play! bootDiskImage returned without Java exception")
             true
         } catch (error: Throwable) {
             lastStage = "boot-exception"
             lastError = error.message ?: error.javaClass.name
-            Log.e("AetherVNative", "Play! failed to boot disc URI: $uri", error)
+            Log.e(TAG, "Play! failed to boot disc URI: $uri", error)
             false
         }
     }
@@ -145,21 +226,34 @@ object Ps2NativeBridge {
         rightX: Float,
         rightY: Float
     ) {
-        if (!initialized) return
-        // AetherV Ps2Button ordinal -> Play! InputManagerConstants button IDs.
-        val buttonMap = intArrayOf(4, 5, 6, 7, 11, 12, 13, 10, 14, 15, 16, 17, 18, 19, 9, 8)
-        buttonMap.forEachIndexed { ordinal, playButton ->
-            InputManager.setButtonState(playButton, (buttonMask and (1 shl ordinal)) != 0)
+        if (!initialized || !bootCompleted) return
+        try {
+            if (buttonMask != lastMask) {
+                val changed = if (lastMask == -1) -1 else (buttonMask xor lastMask)
+                buttonMap.forEachIndexed { ordinal, playButton ->
+                    if ((changed and (1 shl ordinal)) != 0) {
+                        InputManager.setButtonState(playButton, (buttonMask and (1 shl ordinal)) != 0)
+                    }
+                }
+                lastMask = buttonMask
+            }
+            val axes = floatArrayOf(leftX, leftY, rightX, rightY)
+            for (i in axes.indices) {
+                val v = axes[i].coerceIn(-1f, 1f)
+                if (lastAxes[i] != v) {
+                    InputManager.setAxisState(i, v)
+                    lastAxes[i] = v
+                }
+            }
+        } catch (error: Throwable) {
+            Log.e(TAG, "nativeSendInput failed", error)
         }
-        InputManager.setAxisState(0, leftX.coerceIn(-1f, 1f))
-        InputManager.setAxisState(1, leftY.coerceIn(-1f, 1f))
-        InputManager.setAxisState(2, rightX.coerceIn(-1f, 1f))
-        InputManager.setAxisState(3, rightY.coerceIn(-1f, 1f))
     }
 
     fun nativeStepFrame(fastForwardMultiplier: Int): Float = 0f
 
     fun nativeStop() {
+        bootCompleted = false
         if (initialized && NativeInterop.isVirtualMachineCreated()) {
             runCatching { NativeInterop.pauseVirtualMachine() }
         }
