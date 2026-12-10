@@ -217,6 +217,13 @@ fun PlaySessionScreen(
         }
     }
 
+    // Apply live renderer changes to Play!'s real GS handler while the session is paused.
+    LaunchedEffect(nativeBooted, activeBackend, activeScale) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            Ps2NativeBridge.applyGraphicsSettings(activeBackend.ordinal, activeScale)
+        }
+    }
+
     DisposableEffect(lifecycleOwner, isPaused, isEditingTouchInGame, nativeBooted) {
         val observer = LifecycleEventObserver { _, event ->
             if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
@@ -807,21 +814,33 @@ fun PlaySessionScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text("Renderer GPU", style = MaterialTheme.typography.titleMedium)
                                 }
+                                Text(
+                                    "Backend GPU Play! dapat diganti langsung saat game dijeda.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    GraphicsBackend.entries.forEach { b ->
+                                    listOf(GraphicsBackend.OPENGL_ES, GraphicsBackend.VULKAN).forEach { b ->
                                         FilterChip(
-                                            selected = settings.graphicsBackend == b,
+                                            selected = activeBackend == b,
+                                            enabled = b != GraphicsBackend.VULKAN || hardwareProfile.vulkanSupported,
                                             onClick = { onUpdateSettings { it.copy(graphicsBackend = b) } },
                                             label = { Text(b.label) }
                                         )
                                     }
                                 }
+                                if (!hardwareProfile.vulkanSupported) {
+                                    Text(
+                                        "Vulkan tidak terdeteksi di perangkat ini. Gunakan OpenGL ES.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
 
-                                Text("Skala Resolusi", style = MaterialTheme.typography.titleMedium)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(0.75f, 1.0f, 1.5f, 2.0f, 3.0f).forEach { scale ->
                                         FilterChip(
-                                            selected = settings.resolutionScale == scale,
+                                            selected = activeScale == scale,
                                             onClick = { onUpdateSettings { it.copy(resolutionScale = scale) } },
                                             label = { Text("${scale}x") }
                                         )
