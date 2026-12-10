@@ -66,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.hardware.ConnectedGamepadInfo
 import com.example.hardware.ControllerState
 import com.example.hardware.HardwareProfiler
@@ -123,6 +126,7 @@ fun PlaySessionScreen(
     onExitSession: (elapsedSeconds: Long, backendLabel: String, scale: Float) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var isPaused by remember { mutableStateOf(false) }
     var isEditingTouchInGame by remember { mutableStateOf(false) }
     var selectedPauseTab by remember { mutableStateOf(PauseTab.CONTROLS) }
@@ -210,6 +214,20 @@ fun PlaySessionScreen(
         if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
             Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
         }
+    }
+
+    DisposableEffect(lifecycleOwner, isPaused, isEditingTouchInGame, nativeBooted) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> Ps2NativeBridge.setPaused(true)
+                    Lifecycle.Event.ON_RESUME -> Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+                    else -> Unit
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
