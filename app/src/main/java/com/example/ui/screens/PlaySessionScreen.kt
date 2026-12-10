@@ -218,13 +218,6 @@ fun PlaySessionScreen(
         }
     }
 
-    // Apply live renderer changes to Play!'s real GS handler while the session is paused.
-    LaunchedEffect(nativeBooted, activeBackend, activeScale) {
-        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
-            Ps2NativeBridge.applyGraphicsSettings(activeBackend.ordinal, activeScale)
-        }
-    }
-
     DisposableEffect(lifecycleOwner, isPaused, isEditingTouchInGame, nativeBooted) {
         val observer = LifecycleEventObserver { _, event ->
             if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
@@ -864,7 +857,7 @@ fun PlaySessionScreen(
                                     Text("Renderer GPU", style = MaterialTheme.typography.titleMedium)
                                 }
                                 Text(
-                                    "Backend GPU Play! dapat diganti langsung saat game dijeda.",
+                                    "Perubahan renderer disimpan dan diterapkan saat game dibuka ulang agar tidak merusak sesi yang sedang berjalan.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
