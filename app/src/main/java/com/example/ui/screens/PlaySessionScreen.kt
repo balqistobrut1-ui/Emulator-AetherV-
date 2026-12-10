@@ -140,6 +140,7 @@ fun PlaySessionScreen(
 
     var fps by remember { mutableFloatStateOf(0f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
+    var drawCallsPerFrame by remember { mutableIntStateOf(0) }
     var thermalStatus by remember { mutableIntStateOf(hardwareProfile.thermalStatusCode) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
     var simPhase by remember { mutableFloatStateOf(0f) }
@@ -244,6 +245,9 @@ fun PlaySessionScreen(
         var lastCoreFrames = if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
             runCatching { StatsManager.getFrames() }.getOrDefault(0)
         } else 0
+        var lastCoreDrawCalls = if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            runCatching { StatsManager.getDrawCalls() }.getOrDefault(0)
+        } else 0
         val sessionStartMs = System.currentTimeMillis()
 
         while (isActive) {
@@ -283,12 +287,17 @@ fun PlaySessionScreen(
                         val currentCoreFrames = runCatching { StatsManager.getFrames() }.getOrDefault(lastCoreFrames)
                         val elapsedSecondsInWindow = windowElapsedNs / 1_000_000_000f
                         val renderedFrames = (currentCoreFrames - lastCoreFrames).coerceAtLeast(0)
+                        val currentDrawCalls = runCatching { StatsManager.getDrawCalls() }.getOrDefault(lastCoreDrawCalls)
+                        val drawCallDelta = (currentDrawCalls - lastCoreDrawCalls).coerceAtLeast(0)
                         fps = renderedFrames / elapsedSecondsInWindow
                         frameMs = if (fps > 0f) 1000f / fps else 0f
+                        drawCallsPerFrame = if (renderedFrames > 0) drawCallDelta / renderedFrames else 0
                         lastCoreFrames = currentCoreFrames
+                        lastCoreDrawCalls = currentDrawCalls
                     } else {
                         fps = 0f
                         frameMs = 0f
+                        drawCallsPerFrame = 0
                     }
                     windowStartNs = nowNs
                     thermalStatus = HardwareProfiler.readThermalStatus(context)
@@ -512,6 +521,12 @@ fun PlaySessionScreen(
                                 )
                                 Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
                                 Text(
+                                    text = "$drawCallsPerFrame DC/frame",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (drawCallsPerFrame > 0) Color(0xFF86EFAC) else Color(0xFFFBBF24)
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
                                     text = String.format("%.1f ms", frameMs),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White
@@ -602,7 +617,7 @@ fun PlaySessionScreen(
             }
         }
 
-        if (nativeBooted && elapsedSeconds >= 8L && fps <= 0f && !isPaused && !isEditingTouchInGame) {
+        if (nativeBooted && elapsedSeconds >= 8L && (fps <= 0f || drawCallsPerFrame == 0) && !isPaused && !isEditingTouchInGame) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -615,10 +630,20 @@ fun PlaySessionScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("Belum ada frame dari game", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Text("Tahap engine: ${Ps2NativeBridge.lastStage}", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelMedium)
                     Text(
-                        Ps2NativeBridge.lastError ?: "Boot dipanggil, tetapi GS belum melaporkan frame. Buka menu jeda untuk mencoba renderer lain.",
+                        if (fps > 0f) "GS berjalan, tetapi belum ada draw call" else "Belum ada frame dari game",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("Tahap engine: ${Ps2NativeBridge.lastStage}", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelMedium)
+                    Text("FPS GS: ${String.format("%.1f", fps)} • Draw calls/frame: $drawCallsPerFrame", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Disc: ${discInfo?.volumeId ?: "belum terbaca"} • BOOT2: ${discInfo?.bootExecutable?.ifBlank { "-" } ?: "-"}",
+                        color = Color(0xFFE2E8F0),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        discInfo?.errorMessage ?: Ps2NativeBridge.lastError ?: "Coba renderer OpenGL ES dari menu jeda. FPS GS saja belum membuktikan gambar berhasil dirender.",
                         color = Color(0xFFE2E8F0),
                         style = MaterialTheme.typography.bodySmall
                     )
