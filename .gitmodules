@@ -1,3 +1,8 @@
 [submodule "third_party/Play"]
 	path = third_party/Play
 	url = https://github.com/jpd002/Play-.git
+
+[submodule "third_party/ARMSX2"]
+	path = third_party/ARMSX2
+	url = https://github.com/ARMSX2/ARMSX2.git
+	shallow = true
