@@ -94,6 +94,7 @@ import com.example.ui.theme.Ps2TriangleGreen
 import com.example.ui.theme.StatusOptimalGreen
 import com.example.ui.theme.StatusThermalRed
 import com.example.ui.theme.StatusWarmAmber
+import com.virtualapplications.play.StatsManager
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -137,7 +138,7 @@ fun PlaySessionScreen(
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
 
-    var fps by remember { mutableFloatStateOf(60f) }
+    var fps by remember { mutableFloatStateOf(0f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
     var thermalStatus by remember { mutableIntStateOf(hardwareProfile.thermalStatusCode) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
@@ -232,8 +233,10 @@ fun PlaySessionScreen(
 
     LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
         var lastFrameNs = 0L
-        var framesInWindow = 0
         var windowStartNs = System.nanoTime()
+        var lastCoreFrames = if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            runCatching { StatsManager.getFrames() }.getOrDefault(0)
+        } else 0
         val sessionStartMs = System.currentTimeMillis()
 
         while (isActive) {
@@ -253,7 +256,6 @@ fun PlaySessionScreen(
                             controllerState.rightStickX,
                             controllerState.rightStickY
                         )
-                        Ps2NativeBridge.nativeStepFrame(speedMul.toInt().coerceAtLeast(1))
                     }
 
                     val moveX = controllerState.leftStickX +
@@ -268,12 +270,19 @@ fun PlaySessionScreen(
                     frameMs = (nowNs - lastFrameNs) / 1_000_000f
                 }
                 lastFrameNs = nowNs
-                framesInWindow++
                 val windowElapsedNs = nowNs - windowStartNs
                 if (windowElapsedNs >= 500_000_000L) {
-                    val measured = framesInWindow / (windowElapsedNs / 1_000_000_000f)
-                    fps = if (isFastForward) measured * settings.fastForwardSpeed else measured
-                    framesInWindow = 0
+                    if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                        val currentCoreFrames = runCatching { StatsManager.getFrames() }.getOrDefault(lastCoreFrames)
+                        val elapsedSecondsInWindow = windowElapsedNs / 1_000_000_000f
+                        val renderedFrames = (currentCoreFrames - lastCoreFrames).coerceAtLeast(0)
+                        fps = renderedFrames / elapsedSecondsInWindow
+                        frameMs = if (fps > 0f) 1000f / fps else 0f
+                        lastCoreFrames = currentCoreFrames
+                    } else {
+                        fps = 0f
+                        frameMs = 0f
+                    }
                     windowStartNs = nowNs
                     thermalStatus = HardwareProfiler.readThermalStatus(context)
                     elapsedSeconds = (System.currentTimeMillis() - sessionStartMs) / 1000L
