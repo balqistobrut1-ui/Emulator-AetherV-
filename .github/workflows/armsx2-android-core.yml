@@ -13,9 +13,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: armsx2-core-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build-armsx2-core:
