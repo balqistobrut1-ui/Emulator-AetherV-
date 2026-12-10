@@ -30,14 +30,15 @@ endif()
 # allowing C++ exceptions to escape across JNI and terminate the Android process.
 set(PLAY_JNI_SAFETY_PATCH "${CMAKE_CURRENT_LIST_DIR}/../../../../patches/play-android-jni-safety.patch")
 execute_process(
-    COMMAND git apply --check "${PLAY_JNI_SAFETY_PATCH}"
+    COMMAND git apply --ignore-space-change --ignore-whitespace --check "${PLAY_JNI_SAFETY_PATCH}"
     WORKING_DIRECTORY "${PLAY_SOURCE_DIR}"
     RESULT_VARIABLE PLAY_PATCH_CHECK
-    OUTPUT_QUIET ERROR_QUIET
+    OUTPUT_VARIABLE PLAY_PATCH_OUTPUT
+    ERROR_VARIABLE PLAY_PATCH_ERROR
 )
 if(PLAY_PATCH_CHECK EQUAL 0)
     execute_process(
-        COMMAND git apply "${PLAY_JNI_SAFETY_PATCH}"
+        COMMAND git apply --ignore-space-change --ignore-whitespace "${PLAY_JNI_SAFETY_PATCH}"
         WORKING_DIRECTORY "${PLAY_SOURCE_DIR}"
         RESULT_VARIABLE PLAY_PATCH_APPLY
     )
@@ -46,13 +47,13 @@ if(PLAY_PATCH_CHECK EQUAL 0)
     endif()
 else()
     execute_process(
-        COMMAND git apply --reverse --check "${PLAY_JNI_SAFETY_PATCH}"
+        COMMAND git apply --ignore-space-change --ignore-whitespace --reverse --check "${PLAY_JNI_SAFETY_PATCH}"
         WORKING_DIRECTORY "${PLAY_SOURCE_DIR}"
         RESULT_VARIABLE PLAY_PATCH_ALREADY_APPLIED
         OUTPUT_QUIET ERROR_QUIET
     )
     if(NOT PLAY_PATCH_ALREADY_APPLIED EQUAL 0)
-        message(FATAL_ERROR "Play! JNI safety patch does not apply cleanly to the pinned source.")
+        message(FATAL_ERROR "Play! JNI safety patch does not apply cleanly to the pinned source. git apply: ${PLAY_PATCH_ERROR}")
     endif()
 endif()
 
