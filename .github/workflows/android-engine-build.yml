@@ -6,6 +6,9 @@ on:
   push:
     branches: [fix/ps2-core-integration]
 
+permissions:
+  contents: write
+
 jobs:
   build-arm64:
     runs-on: ubuntu-latest
@@ -54,8 +57,28 @@ jobs:
           echo "Verified ARM64 Play! engine inside APK."
 
       - name: Upload debug APK
+        id: upload_apk
         uses: actions/upload-artifact@v4
         with:
           name: aetherv-arm64-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # GitHub's artifact finalization endpoint can intermittently return HTML/5xx
+      # after all APK bytes have uploaded. Preserve the already-built APK as a
+      # prerelease asset so a storage outage doesn't discard a successful build.
+      - name: Publish APK as prerelease if artifact storage fails
+        if: failure() && steps.upload_apk.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          test -s "$APK_PATH"
+          TAG="aetherv-debug-${GITHUB_SHA::7}"
+          gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GH_REPO" \
+              --title "AetherV ARM64 debug ${GITHUB_SHA::7}" \
+              --notes "Automated ARM64 debug build for commit $GITHUB_SHA." \
+              --prerelease
+          gh release upload "$TAG" "$APK_PATH" --repo "$GH_REPO" --clobber
