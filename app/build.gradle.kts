@@ -10,7 +10,7 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk = 36
 
   defaultConfig {
     applicationId = "com.aistudio.aetherv.kxmpzq"
@@ -20,6 +20,25 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
+
+    externalNativeBuild {
+      cmake {
+        // Mirrors upstream Play! build_android/build.gradle (NEON, exceptions+rtti, static STL).
+        arguments += listOf(
+          "-DANDROID_ARM_NEON=TRUE",
+          "-DANDROID_TOOLCHAIN=clang",
+          "-DANDROID_CPP_FEATURES=exceptions rtti",
+          "-DANDROID_STL=c++_static"
+        )
+        cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
+        // Only the upstream Android frontend (libPlay.so) is needed.
+        targets += listOf("Play")
+      }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -55,6 +74,13 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
@@ -68,6 +94,20 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+}
+
+// Play! reads per-game fixes (GameConfig.xml) through AAssetManager. Upstream copies the file into
+// its APK assets; do the same here from the pinned submodule, without touching app resources.
+val playGameConfigDir = layout.buildDirectory.dir("generated/play-assets")
+val copyPlayGameConfig by tasks.registering(Copy::class) {
+  from("${rootDir}/third_party/Play/GameConfig.xml")
+  into(playGameConfigDir)
+}
+// AGP 9 rejects Provider<Directory> in sourceSets (android.sourceset.disallowProvider), so pass a plain
+// File. The task dependency is declared explicitly on the merge*Assets tasks below.
+android.sourceSets.getByName("main").assets.srcDir(playGameConfigDir.get().asFile)
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+  dependsOn(copyPlayGameConfig)
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files

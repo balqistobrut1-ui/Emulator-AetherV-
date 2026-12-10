@@ -1,0 +1,88 @@
+diff --git a/Source/ui_android/NativeInterop.cpp b/Source/ui_android/NativeInterop.cpp
+--- a/Source/ui_android/NativeInterop.cpp
++++ b/Source/ui_android/NativeInterop.cpp
+@@ -1,4 +1,5 @@
+ #include <jni.h>
++#include <memory>
+ #include <cassert>
+ #include <android/native_window.h>
+ #include <android/native_window_jni.h>
+@@ -90,15 +91,26 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setContentResolver(JNIEnv* env, jclass clazz, jobject contentResolverJava)
+ 
+ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_createVirtualMachine(JNIEnv* env, jobject obj)
+ {
+-	assert(g_virtualMachine == nullptr);
+-	g_virtualMachine = new CPS2VM();
+-	g_virtualMachine->Initialize();
+-	g_virtualMachine->CreatePadHandler(CPH_Generic::GetFactoryFunction());
++	if(g_virtualMachine != nullptr) return;
++	try
++	{
++		auto virtualMachine = std::make_unique<CPS2VM>();
++		virtualMachine->Initialize();
++		virtualMachine->CreatePadHandler(CPH_Generic::GetFactoryFunction());
+ #ifdef PROFILE
+-	g_OnNewFrameConnection = g_virtualMachine->OnNewFrame.Connect(std::bind(&CStatsManager::OnNewFrame, &CStatsManager::GetInstance(), g_virtualMachine));
++		g_virtualMachine = virtualMachine.get();
++		g_OnNewFrameConnection = g_virtualMachine->OnNewFrame.Connect(std::bind(&CStatsManager::OnNewFrame, &CStatsManager::GetInstance(), g_virtualMachine));
+ #endif
+-	CAppConfig::GetInstance().RegisterPreferenceInteger(PREF_VIDEO_GS_HANDLER, PREFERENCE_VALUE_VIDEO_GS_HANDLER_OPENGL);
+-	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREF_AUDIO_ENABLEOUTPUT, true);
+-	CGSH_OpenGL::RegisterPreferences();
+-	g_currentGsHandlerId = -1;
++		CAppConfig::GetInstance().RegisterPreferenceInteger(PREF_VIDEO_GS_HANDLER, PREFERENCE_VALUE_VIDEO_GS_HANDLER_OPENGL);
++		CAppConfig::GetInstance().RegisterPreferenceBoolean(PREF_AUDIO_ENABLEOUTPUT, true);
++		CGSH_OpenGL::RegisterPreferences();
++		g_currentGsHandlerId = -1;
++		g_virtualMachine = virtualMachine.release();
++	}
++	catch(const std::exception& exception)
++	{
++		g_virtualMachine = nullptr;
++		auto exceptionClass = env->FindClass("java/lang/Exception");
++		if(exceptionClass != nullptr) env->ThrowNew(exceptionClass, exception.what());
++	}
+ }
+@@ -153,9 +165,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_bootDiskImage(JNIEnv* env, jobject obj, jstring selectedFilePath)
+ {
+-	assert(g_virtualMachine != nullptr);
+-	CAppConfig::GetInstance().SetPreferencePath(PREF_PS2_CDROM0_PATH, GetStringFromJstring(env, selectedFilePath));
+-	ResetVirtualMachine();
++	if(g_virtualMachine == nullptr)
++	{
++		auto exceptionClass = env->FindClass("java/lang/IllegalStateException");
++		if(exceptionClass != nullptr) env->ThrowNew(exceptionClass, "Play! virtual machine is not initialized.");
++		return;
++	}
+ 	try
+ 	{
++		CAppConfig::GetInstance().SetPreferencePath(PREF_PS2_CDROM0_PATH, GetStringFromJstring(env, selectedFilePath));
++		ResetVirtualMachine();
+ 		g_virtualMachine->m_ee->m_os->BootFromCDROM();
+ 	}
+ 	catch(const std::exception& exception)
+@@ -170,5 +187,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setupGsHandler(JNIEnv* env, jobject obj, jobject surface)
+ {
++	if(g_virtualMachine == nullptr)
++	{
++		auto exceptionClass = env->FindClass("java/lang/IllegalStateException");
++		if(exceptionClass != nullptr) env->ThrowNew(exceptionClass, "Play! virtual machine is not initialized.");
++		return;
++	}
++	try
++	{
+ 	auto nativeWindow = ANativeWindow_fromSurface(env, surface);
++	if(nativeWindow == nullptr) throw std::runtime_error("Could not acquire Android native window from Surface.");
+ 	auto gsHandler = g_virtualMachine->GetGSHandler();
+ 	int gsHandlerId = CAppConfig::GetInstance().GetPreferenceInteger(PREF_VIDEO_GS_HANDLER);
+ 	bool recreateNeeded = (gsHandler == nullptr) || (g_currentGsHandlerId != gsHandlerId);
+@@ -197,3 +223,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_virtualapplications_play_NativeInterop_setupGsHandler(JNIEnv* env, jobject obj, jobject surface)
+ 		}
+ 	}
++	}
++	catch(const std::exception& exception)
++	{
++		auto exceptionClass = env->FindClass("java/lang/Exception");
++		if(exceptionClass != nullptr) env->ThrowNew(exceptionClass, exception.what());
++	}
+ }

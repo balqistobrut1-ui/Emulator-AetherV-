@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -67,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.hardware.ConnectedGamepadInfo
 import com.example.hardware.ControllerState
 import com.example.hardware.HardwareProfiler
@@ -92,10 +94,13 @@ import com.example.ui.theme.Ps2TriangleGreen
 import com.example.ui.theme.StatusOptimalGreen
 import com.example.ui.theme.StatusThermalRed
 import com.example.ui.theme.StatusWarmAmber
+import com.virtualapplications.play.StatsManager
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
@@ -122,6 +127,7 @@ fun PlaySessionScreen(
     onExitSession: (elapsedSeconds: Long, backendLabel: String, scale: Float) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var isPaused by remember { mutableStateOf(false) }
     var isEditingTouchInGame by remember { mutableStateOf(false) }
     var selectedPauseTab by remember { mutableStateOf(PauseTab.CONTROLS) }
@@ -132,8 +138,9 @@ fun PlaySessionScreen(
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
 
-    var fps by remember { mutableFloatStateOf(60f) }
+    var fps by remember { mutableFloatStateOf(0f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
+    var drawCallsPerFrame by remember { mutableIntStateOf(0) }
     var thermalStatus by remember { mutableIntStateOf(hardwareProfile.thermalStatusCode) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
     var simPhase by remember { mutableFloatStateOf(0f) }
@@ -164,33 +171,34 @@ fun PlaySessionScreen(
     }
 
     // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
-    LaunchedEffect(game.id, activeBios?.id) {
+    // Keyed on the game only: Play! uses its built-in HLE BIOS, so changing the selected BIOS
+    // must not tear down and re-boot a running session.
+    LaunchedEffect(game.id) {
         discInfo = Ps2DiscReader.inspectIso(context, game.uriString)
         if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            Ps2NativeBridge.nativeInit(
-                backendCode = activeBackend.ordinal,
-                resolutionScale = activeScale,
-                eeCycleRate = eeRate,
-                cycleSkipMode = skipMode.ordinal,
-                mtvuEnabled = mtvu,
-                asyncShader = settings.asyncShaderCompilation
-            )
-            if (activeBios != null) {
+            val coreReady = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                    }
+                    Ps2NativeBridge.initialize(context) && Ps2NativeBridge.nativeInit(
+                        backendCode = activeBackend.ordinal,
+                        resolutionScale = activeScale,
+                        eeCycleRate = eeRate,
+                        cycleSkipMode = skipMode.ordinal,
+                        mtvuEnabled = mtvu,
+                        asyncShader = settings.asyncShaderCompilation
+                    )
+                }.getOrDefault(false)
+            }
+
+            if (coreReady) {
+                // Play! has its own HLE BIOS. Pass the SAF content URI directly through its
+                // ContentResolver bridge instead of handing native code an invalid raw FD path.
+                nativeBooted = withContext(Dispatchers.IO) {
+                    runCatching { Ps2NativeBridge.nativeBootDiscUri(game.uriString) }.getOrDefault(false)
                 }
             }
-            val discOk = runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                } ?: false
-            }.getOrDefault(false)
-            nativeBooted = discOk
         }
     }
 
@@ -202,10 +210,37 @@ fun PlaySessionScreen(
         }
     }
 
+    // Keep the actual Play! VM in sync with AetherV's pause menu and touch-layout editor.
+    // The bridge defers resume until a valid render Surface is attached.
+    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, isPaused, isEditingTouchInGame, nativeBooted) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> Ps2NativeBridge.setPaused(true)
+                    Lifecycle.Event.ON_RESUME -> Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+                    else -> Unit
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
         var lastFrameNs = 0L
-        var framesInWindow = 0
         var windowStartNs = System.nanoTime()
+        var lastCoreFrames = if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            runCatching { StatsManager.getFrames() }.getOrDefault(0)
+        } else 0
+        var lastCoreDrawCalls = if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            runCatching { StatsManager.getDrawCalls() }.getOrDefault(0)
+        } else 0
         val sessionStartMs = System.currentTimeMillis()
 
         while (isActive) {
@@ -225,7 +260,6 @@ fun PlaySessionScreen(
                             controllerState.rightStickX,
                             controllerState.rightStickY
                         )
-                        Ps2NativeBridge.nativeStepFrame(speedMul.toInt().coerceAtLeast(1))
                     }
 
                     val moveX = controllerState.leftStickX +
@@ -240,12 +274,24 @@ fun PlaySessionScreen(
                     frameMs = (nowNs - lastFrameNs) / 1_000_000f
                 }
                 lastFrameNs = nowNs
-                framesInWindow++
                 val windowElapsedNs = nowNs - windowStartNs
                 if (windowElapsedNs >= 500_000_000L) {
-                    val measured = framesInWindow / (windowElapsedNs / 1_000_000_000f)
-                    fps = if (isFastForward) measured * settings.fastForwardSpeed else measured
-                    framesInWindow = 0
+                    if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                        val currentCoreFrames = runCatching { StatsManager.getFrames() }.getOrDefault(lastCoreFrames)
+                        val elapsedSecondsInWindow = windowElapsedNs / 1_000_000_000f
+                        val renderedFrames = (currentCoreFrames - lastCoreFrames).coerceAtLeast(0)
+                        val currentDrawCalls = runCatching { StatsManager.getDrawCalls() }.getOrDefault(lastCoreDrawCalls)
+                        val drawCallDelta = (currentDrawCalls - lastCoreDrawCalls).coerceAtLeast(0)
+                        fps = renderedFrames / elapsedSecondsInWindow
+                        frameMs = if (fps > 0f) 1000f / fps else 0f
+                        drawCallsPerFrame = if (renderedFrames > 0) drawCallDelta / renderedFrames else 0
+                        lastCoreFrames = currentCoreFrames
+                        lastCoreDrawCalls = currentDrawCalls
+                    } else {
+                        fps = 0f
+                        frameMs = 0f
+                        drawCallsPerFrame = 0
+                    }
                     windowStartNs = nowNs
                     thermalStatus = HardwareProfiler.readThermalStatus(context)
                     elapsedSeconds = (System.currentTimeMillis() - sessionStartMs) / 1000L
@@ -283,7 +329,8 @@ fun PlaySessionScreen(
                         SurfaceView(ctx).apply {
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    // Intentionally empty: the surface has no size/format yet.
+                                    // Play! attaches in surfaceChanged(), like upstream EmulatorActivity.
                                 }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                                     Ps2NativeBridge.nativeSetSurface(holder.surface)
@@ -401,7 +448,11 @@ fun PlaySessionScreen(
                                 color = Color(0xFFE2E8F0)
                             )
                             Text(
-                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
+                                text = if (Ps2NativeBridge.isNativeCoreLoaded) {
+                                    "Library ${Ps2NativeBridge.loadedCoreName} terdeteksi. Tahap: ${Ps2NativeBridge.lastStage}. Detail: ${Ps2NativeBridge.lastError ?: "Native call belum menghasilkan exception."}"
+                                } else {
+                                    "Library native Play! tidak dapat dimuat. Periksa libPlay.so untuk arm64-v8a."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFFBBF24)
                             )
@@ -420,15 +471,13 @@ fun PlaySessionScreen(
             )
         }
 
-        // Top Live Performance HUD & Quick Action Bar
+        // Top Live Performance HUD (center) & Quick Action Bar (end)
         if (!isEditingTouchInGame) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 if (settings.showPerformanceHud) {
                     val thermalColor = when {
@@ -436,31 +485,69 @@ fun PlaySessionScreen(
                         thermalStatus >= 2 -> StatusWarmAmber
                         else -> StatusOptimalGreen
                     }
+                    // Play! only ships Vulkan and OpenGL ES renderers; SOFTWARE falls back to OpenGL.
+                    val hudBackendLabel = when (activeBackend) {
+                        GraphicsBackend.VULKAN -> "Vulkan"
+                        else -> "OpenGL"
+                    }
+                    val hudSpeed = if (isFastForward) settings.fastForwardSpeed else 1
                     Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .testTag("play_hud_top_center"),
                         shape = RoundedCornerShape(10.dp),
                         color = Color.Black.copy(alpha = 0.72f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = String.format("%.1f FPS", fps),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = thermalColor
-                            )
-                            Text(
-                                text = String.format("%.1fms", frameMs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "${activeBackend.shortTag} ${activeScale}x",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF93C5FD)
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = String.format("%.1f FPS", fps),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = thermalColor
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = "$drawCallsPerFrame DC/frame",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (drawCallsPerFrame > 0) Color(0xFF86EFAC) else Color(0xFFFBBF24)
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = String.format("%.1f ms", frameMs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = "$hudBackendLabel ${activeScale}x",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF93C5FD)
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Speed,
+                                        contentDescription = "Kecepatan emulasi",
+                                        tint = if (isFastForward) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${hudSpeed}x",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isFastForward) Color(0xFF60A5FA) else Color.White
+                                    )
+                                }
+                            }
                             if (settings.thermalGuardEnabled && thermalStatus >= 3) {
                                 Text(
                                     text = "THERMAL GUARD",
@@ -470,11 +557,10 @@ fun PlaySessionScreen(
                             }
                         }
                     }
-                } else {
-                    Spacer(Modifier.width(1.dp))
                 }
 
                 Row(
+                    modifier = Modifier.align(Alignment.TopEnd),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -520,6 +606,40 @@ fun PlaySessionScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        if (nativeBooted && elapsedSeconds >= 8L && (fps <= 0f || drawCallsPerFrame == 0) && !isPaused && !isEditingTouchInGame) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(0.82f),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xEE111827),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        if (fps > 0f) "GS berjalan, tetapi belum ada draw call" else "Belum ada frame dari game",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("Tahap engine: ${Ps2NativeBridge.lastStage}", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelMedium)
+                    Text("FPS GS: ${String.format("%.1f", fps)} • Draw calls/frame: $drawCallsPerFrame", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Disc: ${discInfo?.volumeId ?: "belum terbaca"} • BOOT2: ${discInfo?.bootExecutable?.ifBlank { "-" } ?: "-"}",
+                        color = Color(0xFFE2E8F0),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        discInfo?.errorMessage ?: Ps2NativeBridge.lastError ?: "Coba renderer OpenGL ES dari menu jeda. FPS GS saja belum membuktikan gambar berhasil dirender.",
+                        color = Color(0xFFE2E8F0),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -585,7 +705,7 @@ fun PlaySessionScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 56.dp),
+                    .padding(top = 68.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = Color(0xFF1E293B).copy(alpha = 0.94f)
             ) {
@@ -736,21 +856,33 @@ fun PlaySessionScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text("Renderer GPU", style = MaterialTheme.typography.titleMedium)
                                 }
+                                Text(
+                                    "Perubahan renderer disimpan dan diterapkan saat game dibuka ulang agar tidak merusak sesi yang sedang berjalan.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    GraphicsBackend.entries.forEach { b ->
+                                    listOf(GraphicsBackend.OPENGL_ES, GraphicsBackend.VULKAN).forEach { b ->
                                         FilterChip(
-                                            selected = settings.graphicsBackend == b,
+                                            selected = activeBackend == b,
+                                            enabled = b != GraphicsBackend.VULKAN || hardwareProfile.vulkanSupported,
                                             onClick = { onUpdateSettings { it.copy(graphicsBackend = b) } },
                                             label = { Text(b.label) }
                                         )
                                     }
                                 }
+                                if (!hardwareProfile.vulkanSupported) {
+                                    Text(
+                                        "Vulkan tidak terdeteksi di perangkat ini. Gunakan OpenGL ES.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
 
-                                Text("Skala Resolusi", style = MaterialTheme.typography.titleMedium)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(0.75f, 1.0f, 1.5f, 2.0f, 3.0f).forEach { scale ->
                                         FilterChip(
-                                            selected = settings.resolutionScale == scale,
+                                            selected = activeScale == scale,
                                             onClick = { onUpdateSettings { it.copy(resolutionScale = scale) } },
                                             label = { Text("${scale}x") }
                                         )
