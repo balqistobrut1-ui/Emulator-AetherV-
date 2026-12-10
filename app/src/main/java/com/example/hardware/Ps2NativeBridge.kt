@@ -196,6 +196,9 @@ object Ps2NativeBridge {
 
     fun nativeBootDiscUri(uri: String): Boolean {
         bootCompleted = false
+        // A previous session's nativeStop() leaves the VM paused. A new boot must
+        // clear that session state so the next attached Surface can start execution.
+        userPaused = false
         if (!initialized || uri.isBlank()) {
             lastStage = "boot-precondition"
             lastError = "Boot dibatalkan: initialized=$initialized, uriBlank=${uri.isBlank()}"
