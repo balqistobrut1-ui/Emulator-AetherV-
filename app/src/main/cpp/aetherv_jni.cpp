@@ -3,26 +3,22 @@
 #include <android/log.h>
 
 #define LOG_TAG "AetherVNative"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+// This library is only the AetherV JNI placeholder. It is NOT a PS2 emulator.
+// Do not report successful BIOS/disc loading or synthetic frame rates until the
+// ARM64 PCSX2/ARMSX2 core is linked and its VM lifecycle is implemented.
 
 static ANativeWindow* g_window = nullptr;
-static bool g_bios_loaded = false;
-static bool g_disc_loaded = false;
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeInit(
         JNIEnv*, jobject,
-        jint backendCode,
-        jfloat resolutionScale,
-        jint eeCycleRate,
-        jint cycleSkipMode,
-        jboolean mtvuEnabled,
-        jboolean asyncShader) {
-    LOGI("nativeInit backend=%d scale=%.2f ee=%d skip=%d mtvu=%d async=%d",
-         backendCode, resolutionScale, eeCycleRate, cycleSkipMode, mtvuEnabled, asyncShader);
-    return JNI_TRUE;
+        jint, jfloat, jint, jint, jboolean, jboolean) {
+    LOGE("PS2 core unavailable: ARMSX2/PCSX2 engine has not been integrated.");
+    return JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
@@ -39,37 +35,37 @@ Java_com_example_hardware_Ps2NativeBridge_nativeSetSurface(
 
 JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeLoadBiosFd(
-        JNIEnv*, jobject, jint biosFd) {
-    g_bios_loaded = (biosFd >= 0);
-    LOGI("nativeLoadBiosFd fd=%d", biosFd);
-    return g_bios_loaded ? JNI_TRUE : JNI_FALSE;
+        JNIEnv*, jobject, jint) {
+    LOGE("BIOS load rejected: no PS2 core is linked.");
+    return JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeBootDiscFd(
-        JNIEnv*, jobject, jint discFd, jboolean isChd) {
-    g_disc_loaded = (discFd >= 0);
-    LOGI("nativeBootDiscFd fd=%d isChd=%d", discFd, isChd);
-    // Connect Play! / PCSX2 core execution here
-    return g_disc_loaded ? JNI_TRUE : JNI_FALSE;
+        JNIEnv*, jobject, jint, jboolean) {
+    LOGE("Disc boot rejected: no PS2 core is linked.");
+    return JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeSendInput(
-        JNIEnv*, jobject,
-        jint, jfloat, jfloat, jfloat, jfloat) {
+        JNIEnv*, jobject, jint, jfloat, jfloat, jfloat, jfloat) {
+    // Input forwarding will be implemented against the core's Pad subsystem.
 }
 
 JNIEXPORT jfloat JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeStepFrame(
         JNIEnv*, jobject, jint) {
-    return 60.0f;
+    // Zero means no emulation frame was executed. Never return fabricated 60 FPS.
+    return 0.0f;
 }
 
 JNIEXPORT void JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeStop(JNIEnv*, jobject) {
-    g_disc_loaded = false;
-    g_bios_loaded = false;
+    if (g_window != nullptr) {
+        ANativeWindow_release(g_window);
+        g_window = nullptr;
+    }
 }
 
 }
