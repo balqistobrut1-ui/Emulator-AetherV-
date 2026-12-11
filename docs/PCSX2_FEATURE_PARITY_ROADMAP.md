@@ -79,7 +79,7 @@ The Redmi 12 / Helio G88 class should be treated as a compatibility and low-end 
 - The current aetherv_jni.cpp contains placeholder methods that explicitly refuse to boot a disc.
 - The app's CMake and Gradle configuration still targets the Play! shared library.
 - The ARMSX2 workflow is a standalone native-core probe. It does not yet package the core into AetherV or build a working emulator APK.
-- The upstream ARMSX2 Android runtime uses its own Java/JNI integration. Its actual entry points and required assets must be audited before writing the adapter.
+- The upstream ARMSX2 Android runtime uses its own Java/JNI integration. The pinned runtime audit is documented in [ARMSX2_ANDROID_RUNTIME_AUDIT.md](ARMSX2_ANDROID_RUNTIME_AUDIT.md). It confirms `NativeApp` loads `libemucore.so`, owns initialization and VM lifecycle entry points, and depends on upstream runtime policy beyond the Java class itself. AetherV must port/adapt that runtime boundary before writing the adapter.
 
 ## Definition of done
 
