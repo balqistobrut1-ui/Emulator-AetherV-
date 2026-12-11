@@ -53,6 +53,13 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Patch ARMSX2 shaderc source path for nested CMake integration
+        shell: bash
+        run: |
+          FILE="third_party/ARMSX2/platforms/android/app/src/main/cpp/cmake/SearchForStuff.cmake"
+          test -f "$FILE"
+          sed -i 's|${CMAKE_SOURCE_DIR}/3rdparty/shaderc|${CMAKE_CURRENT_LIST_DIR}/../3rdparty/shaderc|g' "$FILE"
+
       - name: Grant execute permission
         run: chmod +x gradlew
 
