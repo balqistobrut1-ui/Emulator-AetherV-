@@ -2,6 +2,10 @@ package com.example.hardware
 
 import android.view.Surface
 
+/**
+ * JNI boundary for the native PS2 engine.
+ * The native library currently contains only a placeholder, not the ARMSX2 core.
+ */
 object Ps2NativeBridge {
 
     val isNativeCoreLoaded: Boolean
@@ -9,16 +13,13 @@ object Ps2NativeBridge {
 
     init {
         var loaded = false
-        var name = "Belum terpasang"
-        for (candidate in listOf("aetherv_ps2")) {
-            try {
-                System.loadLibrary(candidate)
-                loaded = true
-                name = "lib$candidate.so"
-                break
-            } catch (_: UnsatisfiedLinkError) {
-                // AetherV ARM64 core belum tersedia di APK.
-            }
+        var name = "Engine ARMSX2 belum terintegrasi"
+        try {
+            System.loadLibrary("aetherv_ps2")
+            loaded = true
+            name = "libaetherv_ps2.so (JNI placeholder, bukan core PS2)"
+        } catch (_: UnsatisfiedLinkError) {
+            // Native bridge is not packaged for this ABI.
         }
         isNativeCoreLoaded = loaded
         loadedCoreName = name
@@ -47,6 +48,7 @@ object Ps2NativeBridge {
         rightY: Float
     )
 
+    /** Returns measured core FPS; 0 means no native frame was executed. */
     external fun nativeStepFrame(fastForwardMultiplier: Int): Float
 
     external fun nativeStop()
