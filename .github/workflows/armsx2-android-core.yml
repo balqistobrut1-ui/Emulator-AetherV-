@@ -1,6 +1,13 @@
 name: ARMSX2 Android ARM64 core build
 
 on:
+  push:
+    branches:
+      - engine/armsx2-arm64
+    paths:
+      - ".github/workflows/armsx2-android-core.yml"
+      - ".gitmodules"
+      - "third_party/ARMSX2"
   workflow_dispatch:
   pull_request:
     branches:
