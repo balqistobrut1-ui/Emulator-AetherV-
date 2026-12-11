@@ -74,3 +74,29 @@ Recommended boundary:
 7. Verify the APK contents and perform physical-device boot tests.
 
 Do not add a fake ARMSX2 adapter that returns success without calling a real core. Do not remove the Play! path until the ARMSX2 runtime passes first-boot and lifecycle tests.
+
+
+## JNI callback contract confirmed in native source
+
+The pinned `platforms/android/app/src/main/cpp/native-lib.cpp` confirms that the bridge class name is part of the native ABI:
+
+`kr/co/iefriends/pcsx2/NativeApp`
+
+During `NativeApp.initialize(...)`, native code caches a global reference to that class and resolves static methods by exact name/signature. The file-helper callbacks are resolved as:
+
+- `openContentUri(Ljava/lang/String;)I`
+- `createDirectoryPath(Ljava/lang/String;)Z`
+- `createFilePath(Ljava/lang/String;)Z`
+- `findSiblingChds(Ljava/lang/String;)[Ljava/lang/String;`
+
+It also resolves callbacks including:
+
+- `vmSetPaused(Z)V`
+- `onPadRumble(III)V`
+- `playSound(Ljava/lang/String;)V`
+- `onAutoTuneCommitted(...)` and `onAutoTuneDisplayScale(I)V`
+- `onEyeToyCameraWanted()V`
+
+The full signature for each callback must be copied from the native `GetStaticMethodID` binding block, not inferred from its Java overload name. The runtime audit should treat the exact package/class path as fixed unless the native source is deliberately patched and rebuilt in lockstep.
+
+**Critical consequence:** simply copying `NativeApp.java` into AetherV is insufficient. If AetherV changes its package name or omits a method that native code resolves, JNI callbacks/file access can fail at initialization or later runtime. AetherV should initially retain a compatibility bridge at the exact upstream package and class name, while routing state changes into AetherV-owned interfaces.
