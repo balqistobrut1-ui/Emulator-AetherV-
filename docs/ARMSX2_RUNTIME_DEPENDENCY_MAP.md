@@ -94,7 +94,8 @@ It also resolves callbacks including:
 - `vmSetPaused(Z)V`
 - `onPadRumble(III)V`
 - `playSound(Ljava/lang/String;)V`
-- `onAutoTuneCommitted(...)` and `onAutoTuneDisplayScale(I)V`
+- `onAutoTuneCommitted(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V`
+- `onAutoTuneDisplayScale(I)V`
 - `onEyeToyCameraWanted()V`
 
 The full signature for each callback must be copied from the native `GetStaticMethodID` binding block, not inferred from its Java overload name. The runtime audit should treat the exact package/class path as fixed unless the native source is deliberately patched and rebuilt in lockstep.
