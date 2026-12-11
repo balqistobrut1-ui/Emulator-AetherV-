@@ -10,14 +10,14 @@ object Ps2NativeBridge {
     init {
         var loaded = false
         var name = "Belum terpasang"
-        for (candidate in listOf("aetherv_ps2", "PlayCore")) {
+        for (candidate in listOf("aetherv_ps2")) {
             try {
                 System.loadLibrary(candidate)
                 loaded = true
                 name = "lib$candidate.so"
                 break
             } catch (_: UnsatisfiedLinkError) {
-                // Core .so belum tersedia di jniLibs/arm64-v8a
+                // AetherV ARM64 core belum tersedia di APK.
             }
         }
         isNativeCoreLoaded = loaded
