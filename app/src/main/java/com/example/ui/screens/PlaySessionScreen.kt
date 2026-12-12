@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -67,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.hardware.ConnectedGamepadInfo
 import com.example.hardware.ControllerState
 import com.example.hardware.HardwareProfiler
@@ -95,7 +97,64 @@ import com.example.ui.theme.StatusWarmAmber
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+@Composable
+private fun EngineStatusCard(
+    title: String,
+    discInfo: Ps2DiscInfo?,
+    biosName: String?,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.testTag("engine_status_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xEE0B0F19),
+        border = BorderStroke(1.dp, Color(0xFF3B82F6).copy(alpha = 0.55f))
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(14.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(
+                text = Ps2NativeBridge.loadedCoreName,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFF93C5FD)
+            )
+            Text(
+                text = if (discInfo == null) {
+                    "Membaca struktur ISO9660 & ELF..."
+                } else if (discInfo.errorMessage != null) {
+                    "Disc: ${discInfo.errorMessage}"
+                } else {
+                    "Disc: ${discInfo.volumeId} \u2022 BOOT2: ${discInfo.bootExecutable} \u2022 ${discInfo.videoMode}"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFE2E8F0)
+            )
+            Text(
+                text = "BIOS: " + (biosName ?: "BELUM DIPILIH (wajib untuk core PCSX2, pilih di tab BIOS & MC)"),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (biosName == null) Color(0xFFFBBF24) else Color(0xFFE2E8F0)
+            )
+            Ps2NativeBridge.stages.forEach { stage ->
+                Text(
+                    text = (if (stage.ok) "\u2713 " else "\u2717 ") + stage.name + ": " + stage.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (stage.ok) Color(0xFF86EFAC) else Color(0xFFFCA5A5)
+                )
+            }
+            Ps2NativeBridge.lastError?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFBBF24))
+            }
+        }
+    }
+}
 
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
@@ -122,6 +181,7 @@ fun PlaySessionScreen(
     onExitSession: (elapsedSeconds: Long, backendLabel: String, scale: Float) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var isPaused by remember { mutableStateOf(false) }
     var isEditingTouchInGame by remember { mutableStateOf(false) }
     var selectedPauseTab by remember { mutableStateOf(PauseTab.CONTROLS) }
@@ -132,13 +192,10 @@ fun PlaySessionScreen(
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
 
-    var fps by remember { mutableFloatStateOf(60f) }
+    var fps by remember { mutableFloatStateOf(0f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
     var thermalStatus by remember { mutableIntStateOf(hardwareProfile.thermalStatusCode) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
-    var simPhase by remember { mutableFloatStateOf(0f) }
-    var shipOffsetX by remember { mutableFloatStateOf(0f) }
-    var shipOffsetY by remember { mutableFloatStateOf(0f) }
 
     val activeBackend = remember(game, settings, hardwareProfile) {
         val override = game.customBackendOverride?.let { runCatching { GraphicsBackend.valueOf(it) }.getOrNull() }
@@ -163,89 +220,99 @@ fun PlaySessionScreen(
         }
     }
 
-    // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
-    LaunchedEffect(game.id, activeBios?.id) {
+    // Inspect the real ISO (ISO9660 / SYSTEM.CNF / ELF header), then bring up the ARMSX2 core:
+    // library -> JNI -> resources -> initialize -> BIOS -> settings. The VM thread itself starts
+    // when the SurfaceView reports a valid surface (see Ps2NativeBridge.onSurfaceChanged).
+    // Keyed on the BIOS being present, not its identity, so the BIOS list finishing its async
+    // load starts the session but a later BIOS switch never re-boots a running game.
+    LaunchedEffect(game.id, activeBios != null) {
         discInfo = Ps2DiscReader.inspectIso(context, game.uriString)
-        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
+        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest && !nativeBooted) {
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
-            val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
-            val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            Ps2NativeBridge.nativeInit(
-                backendCode = activeBackend.ordinal,
-                resolutionScale = activeScale,
-                eeCycleRate = eeRate,
-                cycleSkipMode = skipMode.ordinal,
-                mtvuEnabled = mtvu,
-                asyncShader = settings.asyncShaderCompilation
-            )
-            if (activeBios != null) {
-                runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                    }
-                }
+            val prepared = withContext(Dispatchers.IO) {
+                Ps2NativeBridge.prepare(
+                    context = context,
+                    bios = activeBios,
+                    backend = activeBackend,
+                    resolutionScale = activeScale,
+                    aspect = settings.aspectRatio,
+                    eeCycleRatePercent = eeRate
+                )
             }
-            val discOk = runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                } ?: false
-            }.getOrDefault(false)
-            nativeBooted = discOk
+            if (prepared) {
+                nativeBooted = true
+                Ps2NativeBridge.requestBoot(game.uriString)
+            }
         }
     }
 
     DisposableEffect(game.id) {
         onDispose {
             if (Ps2NativeBridge.isNativeCoreLoaded) {
-                Ps2NativeBridge.nativeStop()
+                Ps2NativeBridge.shutdown()
             }
+        }
+    }
+
+    // Keep the real VM in sync with AetherV's pause menu and touch-layout editor.
+    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, isPaused, isEditingTouchInGame, nativeBooted) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> Ps2NativeBridge.setPaused(true)
+                    Lifecycle.Event.ON_RESUME -> Ps2NativeBridge.setPaused(isPaused || isEditingTouchInGame)
+                    else -> Unit
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(isFastForward, settings.fastForwardSpeed, nativeBooted) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            Ps2NativeBridge.setSpeedPercent(if (isFastForward) 100 * settings.fastForwardSpeed else 100)
         }
     }
 
     LaunchedEffect(isPaused, isEditingTouchInGame, isFastForward, settings.fastForwardSpeed, nativeBooted) {
         var lastFrameNs = 0L
-        var framesInWindow = 0
         var windowStartNs = System.nanoTime()
         val sessionStartMs = System.currentTimeMillis()
 
         while (isActive) {
             withFrameNanos { nowNs ->
                 if (lastFrameNs != 0L && !isPaused && !isEditingTouchInGame) {
-                    val dtSec = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
-                    val speedMul = if (isFastForward) settings.fastForwardSpeed.toFloat() else 1f
-                    simPhase += dtSec * 1.4f * speedMul
-
                     if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
                         var mask = 0
                         controllerState.pressedButtons.forEach { btn -> mask = mask or (1 shl btn.ordinal) }
-                        Ps2NativeBridge.nativeSendInput(
+                        Ps2NativeBridge.sendInput(
                             mask,
                             controllerState.leftStickX,
                             controllerState.leftStickY,
                             controllerState.rightStickX,
                             controllerState.rightStickY
                         )
-                        Ps2NativeBridge.nativeStepFrame(speedMul.toInt().coerceAtLeast(1))
                     }
-
-                    val moveX = controllerState.leftStickX +
-                        (if (Ps2Button.RIGHT in controllerState.pressedButtons) 0.8f else 0f) -
-                        (if (Ps2Button.LEFT in controllerState.pressedButtons) 0.8f else 0f)
-                    val moveY = controllerState.leftStickY +
-                        (if (Ps2Button.DOWN in controllerState.pressedButtons) 0.8f else 0f) -
-                        (if (Ps2Button.UP in controllerState.pressedButtons) 0.8f else 0f)
-
-                    shipOffsetX = (shipOffsetX + moveX * dtSec * 0.9f).coerceIn(-0.75f, 0.75f)
-                    shipOffsetY = (shipOffsetY + moveY * dtSec * 0.9f).coerceIn(-0.65f, 0.65f)
-                    frameMs = (nowNs - lastFrameNs) / 1_000_000f
                 }
                 lastFrameNs = nowNs
-                framesInWindow++
                 val windowElapsedNs = nowNs - windowStartNs
                 if (windowElapsedNs >= 500_000_000L) {
-                    val measured = framesInWindow / (windowElapsedNs / 1_000_000_000f)
-                    fps = if (isFastForward) measured * settings.fastForwardSpeed else measured
-                    framesInWindow = 0
+                    if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                        // Real numbers straight from the ARMSX2 core (GS FPS and average frame time).
+                        Ps2NativeBridge.pollRuntime()
+                        fps = Ps2NativeBridge.fps()
+                        frameMs = Ps2NativeBridge.frameTimeMs()
+                    } else {
+                        fps = 0f
+                        frameMs = 0f
+                    }
                     windowStartNs = nowNs
                     thermalStatus = HardwareProfiler.readThermalStatus(context)
                     elapsedSeconds = (System.currentTimeMillis() - sessionStartMs) / 1000L
@@ -283,131 +350,27 @@ fun PlaySessionScreen(
                         SurfaceView(ctx).apply {
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    Ps2NativeBridge.onSurfaceCreated()
                                 }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    Ps2NativeBridge.onSurfaceChanged(holder.surface, width, height)
                                 }
                                 override fun surfaceDestroyed(holder: SurfaceHolder) {
-                                    Ps2NativeBridge.nativeSetSurface(null)
+                                    Ps2NativeBridge.onSurfaceDestroyed()
                                 }
                             })
                         }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-            } else {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val cx = w / 2f + shipOffsetX * w * 0.35f
-                    val cy = h / 2f + shipOffsetY * h * 0.35f
-
-                    val bgAccent = when {
-                        Ps2Button.TRIANGLE in controllerState.pressedButtons -> Ps2TriangleGreen.copy(alpha = 0.28f)
-                        Ps2Button.CIRCLE in controllerState.pressedButtons -> Ps2CircleRed.copy(alpha = 0.28f)
-                        Ps2Button.SQUARE in controllerState.pressedButtons -> Ps2SquarePink.copy(alpha = 0.28f)
-                        Ps2Button.CROSS in controllerState.pressedButtons -> Ps2CrossBlue.copy(alpha = 0.32f)
-                        else -> Color(0xFF1D4ED8).copy(alpha = 0.22f)
-                    }
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(bgAccent, Color(0xFF04060B)),
-                            center = Offset(cx, cy),
-                            radius = size.maxDimension * 0.68f
-                        )
-                    )
-
-                    val gridLines = (8 * activeScale).toInt().coerceIn(6, 20)
-                    val horizonY = h * (0.42f + controllerState.rightStickY * 0.12f)
-                    val gridColor = Color(0xFF3B82F6).copy(alpha = 0.28f)
-                    for (i in 0..gridLines) {
-                        val t = i.toFloat() / gridLines
-                        val y = horizonY + (t * t) * (h - horizonY)
-                        drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.2f)
-                    }
-                    val centerVanishX = w * (0.5f + controllerState.rightStickX * 0.18f)
-                    for (i in -gridLines..gridLines) {
-                        val bottomX = centerVanishX + i * (w / (gridLines * 0.7f))
-                        drawLine(gridColor, Offset(centerVanishX, horizonY), Offset(bottomX, h), strokeWidth = 1.2f)
-                    }
-
-                    val radius = size.minDimension * 0.18f * (1f + if (Ps2Button.R1 in controllerState.pressedButtons) 0.18f else 0f)
-                    val rot = simPhase + controllerState.rightStickX * 1.5f
-                    val path = Path()
-                    val vertices = 6
-                    for (i in 0 until vertices) {
-                        val angle = rot + (i * (2.0 * Math.PI / vertices)).toFloat()
-                        val px = cx + cos(angle) * radius
-                        val py = cy + sin(angle) * radius * 0.65f
-                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-                    }
-                    path.close()
-                    drawPath(
-                        path = path,
-                        color = Color(0xFF93C5FD),
-                        style = Stroke(width = 3.2f)
-                    )
-
-                    val innerPath = Path()
-                    for (i in 0 until 4) {
-                        val angle = -rot * 1.4f + (i * (Math.PI / 2.0)).toFloat()
-                        val px = cx + cos(angle) * (radius * 0.52f)
-                        val py = cy + sin(angle) * (radius * 0.52f)
-                        if (i == 0) innerPath.moveTo(px, py) else innerPath.lineTo(px, py)
-                    }
-                    innerPath.close()
-                    drawPath(
-                        path = innerPath,
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = Stroke(width = 2.5f)
-                    )
-                }
-
-                // Real ISO/ELF & Core Status Diagnostic Card when launching an external ISO without native .so core
-                if (!game.isBuiltInTest && !isPaused && !isEditingTouchInGame) {
-                    val info = discInfo
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth(0.56f),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF0B0F19).copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, Color(0xFF3B82F6).copy(alpha = 0.55f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = game.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = if (info == null) {
-                                    "Membaca struktur ISO9660 & ELF..."
-                                } else if (info.errorMessage != null) {
-                                    "Info Disc: ${info.errorMessage}"
-                                } else {
-                                    "Volume: ${info.volumeId} • BOOT2: ${info.bootExecutable} • ELF Entry: ${info.elfEntryAddress} (${info.videoMode})"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF93C5FD)
-                            )
-                            Text(
-                                text = "BIOS: " + (activeBios?.let { "${it.fileName} (${it.region})" } ?: "Belum dipilih (opsional di tab BIOS & MC)"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFE2E8F0)
-                            )
-                            Text(
-                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFFBBF24)
-                            )
-                        }
-                    }
-                }
+            } else if (game.isBuiltInTest) {
+                // The old simulated "test game" had no PS2 behind it; it is gone with the fake engine.
+                Text(
+                    text = "Game uji internal tidak tersedia: AetherV kini hanya menjalankan core ARMSX2 asli.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFFBBF24),
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                )
             }
 
             Text(
@@ -420,15 +383,13 @@ fun PlaySessionScreen(
             )
         }
 
-        // Top Live Performance HUD & Quick Action Bar
+        // Top Live Performance HUD (center) & Quick Action Bar (end)
         if (!isEditingTouchInGame) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 if (settings.showPerformanceHud) {
                     val thermalColor = when {
@@ -436,31 +397,63 @@ fun PlaySessionScreen(
                         thermalStatus >= 2 -> StatusWarmAmber
                         else -> StatusOptimalGreen
                     }
+                    val hudBackendLabel = when (activeBackend) {
+                        GraphicsBackend.VULKAN -> "Vulkan"
+                        GraphicsBackend.SOFTWARE -> "Software"
+                        else -> "OpenGL"
+                    }
+                    val hudSpeed = if (isFastForward) settings.fastForwardSpeed else 1
                     Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .testTag("play_hud_top_center"),
                         shape = RoundedCornerShape(10.dp),
                         color = Color.Black.copy(alpha = 0.72f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = String.format("%.1f FPS", fps),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = thermalColor
-                            )
-                            Text(
-                                text = String.format("%.1fms", frameMs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "${activeBackend.shortTag} ${activeScale}x",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF93C5FD)
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = String.format("%.1f FPS", fps),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = thermalColor
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = String.format("%.1f ms", frameMs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Text(
+                                    text = "$hudBackendLabel ${activeScale}x",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF93C5FD)
+                                )
+                                Box(Modifier.size(width = 1.dp, height = 12.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Speed,
+                                        contentDescription = "Kecepatan emulasi",
+                                        tint = if (isFastForward) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${hudSpeed}x",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isFastForward) Color(0xFF60A5FA) else Color.White
+                                    )
+                                }
+                            }
                             if (settings.thermalGuardEnabled && thermalStatus >= 3) {
                                 Text(
                                     text = "THERMAL GUARD",
@@ -470,11 +463,10 @@ fun PlaySessionScreen(
                             }
                         }
                     }
-                } else {
-                    Spacer(Modifier.width(1.dp))
                 }
 
                 Row(
+                    modifier = Modifier.align(Alignment.TopEnd),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -522,6 +514,19 @@ fun PlaySessionScreen(
                     }
                 }
             }
+        }
+
+        if (!game.isBuiltInTest && !isPaused && !isEditingTouchInGame &&
+            (Ps2NativeBridge.lastError != null || !nativeBooted || (elapsedSeconds >= 8L && fps <= 0f))
+        ) {
+            EngineStatusCard(
+                title = game.title,
+                discInfo = discInfo,
+                biosName = activeBios?.fileName,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(0.62f)
+            )
         }
 
         if ((showTouchOverlay || isEditingTouchInGame) && !isPaused) {
@@ -585,7 +590,7 @@ fun PlaySessionScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 56.dp),
+                    .padding(top = 68.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = Color(0xFF1E293B).copy(alpha = 0.94f)
             ) {
