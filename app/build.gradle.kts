@@ -10,19 +10,48 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk = 36
+  // Pinned like upstream ARMSX2; the core is built with this exact NDK.
+  ndkVersion = "29.0.14206865"
 
   defaultConfig {
     applicationId = "com.aistudio.aetherv.kxmpzq"
-    minSdk = 24
+    // ARMSX2's core requires API 26+ (same floor as upstream ARMSX2's own app).
+    minSdk = 26
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // AetherV's native emulator target is ARM64 only.
-    ndk { abiFilters += "arm64-v8a" }
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
+
+    externalNativeBuild {
+      cmake {
+        // Same flags as upstream ARMSX2's release build (platforms/android/app/build.gradle.kts),
+        // minus LTO/debug info so CI finishes in reasonable time.
+        arguments += listOf(
+          "-DANDROID=true",
+          "-DANDROID_STL=c++_static",
+          "-DCMAKE_BUILD_TYPE=Release",
+          "-DLTO_PCSX2_CORE=OFF",
+          "-DCMAKE_C_FLAGS=-O2",
+          "-DCMAKE_CXX_FLAGS=-O2",
+          "-DARMSX2_ENABLE_LSFG=OFF"
+        )
+        // libemucore.so is the only native library AetherV loads.
+        targets += listOf("emucore")
+        // CI sets AETHERV_CCACHE=1 so repeat builds of the huge PCSX2 tree reuse object files.
+        if (System.getenv("AETHERV_CCACHE") == "1") {
+          arguments += listOf(
+            "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+            "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          )
+        }
+      }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -58,10 +87,12 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  // Build the real ARMSX2/PCSX2 ARM64 core straight from its own Android CMake entry point
+  // (pinned git submodule third_party/ARMSX2). No AetherV-side JNI shim, no placeholder library.
   externalNativeBuild {
     cmake {
-      path = file("src/main/cpp/CMakeLists.txt")
-      version = "3.22.1"
+      path = file("${rootDir}/third_party/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt")
+      version = "3.31.6"
     }
   }
 
@@ -78,6 +109,37 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+}
+
+// ---- ARMSX2 inputs taken from the pinned submodule at build time --------------------------------
+// 1) SDL's Java glue (org.libsdl.app): SDL3 is linked statically into libemucore and registers
+//    natives on these classes in JNI_OnLoad, so they must be in the APK.
+// 2) Runtime resources the core reads from its data folder (fonts, controller DB, patches, ...).
+// AGP 9 rejects a Provider in sourceSets (android.sourceset.disallowProvider), so concrete Files are
+// passed and the task dependencies are declared explicitly below.
+val armsx2Root = rootProject.layout.projectDirectory.dir("third_party/ARMSX2")
+val armsx2JavaDir = layout.buildDirectory.dir("generated/armsx2-java")
+val armsx2AssetsDir = layout.buildDirectory.dir("generated/armsx2-assets")
+
+val copyArmsx2Java by tasks.registering(Sync::class) {
+  from(armsx2Root.dir("platforms/android/app/src/main/java/org/libsdl")) { into("org/libsdl") }
+  into(armsx2JavaDir)
+}
+val copyArmsx2Assets by tasks.registering(Sync::class) {
+  from(armsx2Root.dir("bin/resources")) {
+    exclude("shaders/**", "GameIndex.yaml", "fonts/Twemoji*")
+    into("resources")
+  }
+  from(armsx2Root.dir("platforms/android/app/src/main/assets/resources")) { into("resources") }
+  into(armsx2AssetsDir)
+}
+android.sourceSets.getByName("main").java.srcDir(armsx2JavaDir.get().asFile)
+android.sourceSets.getByName("main").assets.srcDir(armsx2AssetsDir.get().asFile)
+tasks.matching { t ->
+  t.name == "preBuild" || t.name.startsWith("compile") || t.name.startsWith("ksp") ||
+    t.name.endsWith("Assets") || t.name.contains("Lint")
+}.matching { t -> !t.name.startsWith("copyArmsx2") }.configureEach {
+  dependsOn(copyArmsx2Java, copyArmsx2Assets)
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
