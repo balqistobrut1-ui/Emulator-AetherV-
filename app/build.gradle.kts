@@ -92,7 +92,8 @@ android {
   externalNativeBuild {
     cmake {
       path = file("${rootDir}/third_party/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt")
-      version = "3.31.6"
+      // 3.22.1 is the CMake the proven CI core build (armsx2-android-core.yml) uses on this NDK.
+      version = "3.22.1"
     }
   }
 
@@ -141,6 +142,122 @@ tasks.matching { t ->
 }.matching { t -> !t.name.startsWith("copyArmsx2") }.configureEach {
   dependsOn(copyArmsx2Java, copyArmsx2Assets)
 }
+
+// ---- Native prerequisites the ARMSX2 core needs before CMake can configure -----------------------
+// Done from Gradle (not only from CI YAML) so any workflow or a local build gets them:
+//  * shaderc's third_party tree (SPIRV-Tools, SPIRV-Headers, glslang, ...) is NOT vendored in ARMSX2;
+//    `utils/git-sync-deps` fetches the exact pinned revisions listed in shaderc/DEPS.
+//  * librashader is Rust and needs the aarch64-linux-android target installed.
+val shadercDir = armsx2Root.dir("platforms/android/app/src/main/cpp/3rdparty/shaderc").asFile
+val syncShadercDeps by tasks.registering(Exec::class) {
+  group = "armsx2"
+  description = "Fetch shaderc's pinned SPIRV-Tools/SPIRV-Headers/glslang dependencies."
+  workingDir = shadercDir
+  commandLine("python3", "utils/git-sync-deps")
+  onlyIf { !File(shadercDir, "third_party/spirv-tools/CMakeLists.txt").exists() }
+}
+val addRustAndroidTarget by tasks.registering(Exec::class) {
+  group = "armsx2"
+  description = "Install the Rust target librashader is cross-compiled for."
+  commandLine("rustup", "target", "add", "aarch64-linux-android")
+  isIgnoreExitValue = true
+}
+tasks.matching { t ->
+  t.name.contains("CMake") || t.name.startsWith("generateJsonModel") || t.name.startsWith("externalNativeBuild")
+}.matching { t -> t.name != syncShadercDeps.name && t.name != addRustAndroidTarget.name }.configureEach {
+  dependsOn(syncShadercDeps, addRustAndroidTarget)
+}
+
+// ---- Automatic integration check, run after every assembleDebug ----------------------------------
+// Proves (without running a game) that the APK really contains the ARMSX2 ARM64 core, that the
+// core exports the JNI entry points AetherV's Kotlin calls, that the Java classes the native code
+// binds to are present, and that no Play!/placeholder engine is packaged.
+val verifyEngineApk by tasks.registering {
+  group = "verification"
+  description = "Verify the debug APK contains libemucore.so (arm64) with the expected JNI symbols."
+  val apkDir = layout.buildDirectory.dir("outputs/apk/debug")
+  val reportFile = layout.buildDirectory.file("reports/engine-verify.txt")
+  onlyIf { apkDir.get().asFile.listFiles()?.any { it.extension == "apk" } == true }
+  doLast {
+    val lines = mutableListOf<String>()
+    fun flush() = reportFile.get().asFile.apply { parentFile.mkdirs() }.writeText(lines.joinToString("\n") + "\n")
+    fun ok(msg: String) { lines += "OK   $msg"; println("OK   $msg") }
+    fun fail(msg: String): Nothing {
+      lines += "FAIL $msg"; println("FAIL $msg"); flush()
+      throw GradleException("Engine verification failed: $msg")
+    }
+    val apk = apkDir.get().asFile.listFiles()!!.first { it.extension == "apk" }
+    ok("APK ${apk.name} (${apk.length() / 1024 / 1024} MB)")
+    java.util.zip.ZipFile(apk).use { zip ->
+      val names = zip.entries().toList().map { it.name }
+      val so = "lib/arm64-v8a/libemucore.so"
+      if (so !in names) fail("$so tidak ada di APK")
+      ok("$so ada di APK")
+      val abis = names.filter { it.startsWith("lib/") }.map { it.split('/')[1] }.toSet()
+      if (abis != setOf("arm64-v8a")) fail("ABI di APK bukan hanya arm64-v8a: $abis")
+      ok("hanya ABI arm64-v8a")
+      names.firstOrNull { it.startsWith("lib/") && (it.contains("libPlay") || it.contains("aetherv_ps2")) }
+        ?.let { fail("library Play!/placeholder masih ada: $it") }
+      ok("tidak ada libPlay / libaetherv_ps2")
+      val resCount = names.count { it.startsWith("assets/resources/") && !it.endsWith("/") }
+      if (resCount < 5) fail("resource ARMSX2 tidak ter-bundle (hanya $resCount file)")
+      ok("$resCount file resource ARMSX2 ter-bundle")
+
+      // --- ELF: architecture and exported JNI symbols
+      val bytes = zip.getInputStream(zip.getEntry(so)).readBytes()
+      val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+      if (bytes[0] != 0x7f.toByte() || bytes[1] != 'E'.code.toByte()) fail("$so bukan file ELF")
+      val machine = bb.getShort(18).toInt() and 0xFFFF
+      if (machine != 183) fail("$so bukan AArch64 (e_machine=$machine)")
+      ok("$so adalah ELF AArch64 (${bytes.size / 1024 / 1024} MB)")
+      val shoff = bb.getLong(0x28)
+      val shentsize = bb.getShort(0x3A).toInt() and 0xFFFF
+      val shnum = bb.getShort(0x3C).toInt() and 0xFFFF
+      val symbols = mutableSetOf<String>()
+      for (i in 0 until shnum) {
+        val sh = (shoff + i.toLong() * shentsize).toInt()
+        if (bb.getInt(sh + 4) != 11) continue // SHT_DYNSYM
+        val off = bb.getLong(sh + 0x18).toInt()
+        val size = bb.getLong(sh + 0x20).toInt()
+        val link = bb.getInt(sh + 0x28)
+        val entsize = bb.getLong(sh + 0x38).toInt()
+        val strOff = bb.getLong((shoff + link.toLong() * shentsize).toInt() + 0x18).toInt()
+        for (k in 0 until size / entsize) {
+          val e = off + k * entsize
+          if ((bb.getShort(e + 6).toInt() and 0xFFFF) == 0) continue // undefined symbol
+          var p = strOff + bb.getInt(e)
+          val sb = StringBuilder()
+          while (bytes[p] != 0.toByte()) { sb.append(bytes[p].toInt().toChar()); p++ }
+          symbols += sb.toString()
+        }
+      }
+      val jni = symbols.filter { it.startsWith("Java_kr_co_iefriends_pcsx2_NativeApp_") }
+      ok("${jni.size} simbol JNI NativeApp diekspor oleh libemucore.so")
+      val required = listOf(
+        "initialize", "setSetting", "commitSettings", "runVMThread", "pause", "resume", "shutdown",
+        "hasActiveVM", "onNativeSurfaceCreated", "onNativeSurfaceChanged", "onNativeSurfaceDestroyed",
+        "setPadButton", "getBiosInfoFromFd", "getLastBootError", "getLastBootResult", "getFPS",
+        "getBuildVersion", "setAspectRatio", "resetKeyStatus"
+      )
+      for (name in required) {
+        if ("Java_kr_co_iefriends_pcsx2_NativeApp_$name" !in symbols) fail("simbol JNI hilang: $name")
+      }
+      ok("${required.size} simbol JNI yang dipanggil AetherV semuanya ada")
+
+      // --- DEX: classes the native code binds to / calls back into
+      val dex = names.filter { it.matches(Regex("classes\\d*\\.dex")) }
+        .joinToString("") { String(zip.getInputStream(zip.getEntry(it)).readBytes(), Charsets.ISO_8859_1) }
+      for (cls in listOf("Lkr/co/iefriends/pcsx2/NativeApp;", "Lcom/armsx2/BiosInfo;", "Lorg/libsdl/app/SDLControllerManager;")) {
+        if (cls !in dex) fail("kelas $cls tidak ada di DEX")
+      }
+      ok("NativeApp, BiosInfo, dan SDL glue ada di DEX")
+      if ("com/virtualapplications/play" in dex) fail("kelas PlayCore masih ada di DEX")
+      ok("tidak ada kelas PlayCore di DEX")
+    }
+    flush()
+  }
+}
+tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(verifyEngineApk) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
