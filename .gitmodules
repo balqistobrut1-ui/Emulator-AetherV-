@@ -1,0 +1,4 @@
+[submodule "third_party/ARMSX2"]
+	path = third_party/ARMSX2
+	url = https://github.com/ARMSX2/ARMSX2.git
+	shallow = true
