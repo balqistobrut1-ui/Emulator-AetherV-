@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -188,6 +189,9 @@ fun PlaySessionScreen(
     var isFastForward by remember { mutableStateOf(false) }
     var forceShowTouch by remember { mutableStateOf(false) }
     var toastFeedback by remember { mutableStateOf<String?>(null) }
+    // The frame loop below lives in a LaunchedEffect that is not restarted when input changes, so it
+    // must read the newest state through this holder, not the value captured when it started.
+    val latestControllerState by rememberUpdatedState(controllerState)
 
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
@@ -290,14 +294,15 @@ fun PlaySessionScreen(
             withFrameNanos { nowNs ->
                 if (lastFrameNs != 0L && !isPaused && !isEditingTouchInGame) {
                     if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+                        val input = latestControllerState
                         var mask = 0
-                        controllerState.pressedButtons.forEach { btn -> mask = mask or (1 shl btn.ordinal) }
+                        input.pressedButtons.forEach { btn -> mask = mask or (1 shl btn.ordinal) }
                         Ps2NativeBridge.sendInput(
                             mask,
-                            controllerState.leftStickX,
-                            controllerState.leftStickY,
-                            controllerState.rightStickX,
-                            controllerState.rightStickY
+                            input.leftStickX,
+                            input.leftStickY,
+                            input.rightStickX,
+                            input.rightStickY
                         )
                     }
                 }
