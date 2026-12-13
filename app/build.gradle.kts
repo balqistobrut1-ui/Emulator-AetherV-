@@ -155,9 +155,12 @@ val shadercDir = armsx2Root.dir("platforms/android/app/src/main/cpp/3rdparty/sha
 val syncShadercDeps by tasks.registering(Exec::class) {
   group = "armsx2"
   description = "Fetch shaderc's pinned SPIRV-Tools/SPIRV-Headers/glslang dependencies."
-  workingDir = shadercDir
+  // Locals only: a lambda that touches script-level vals cannot be serialized by the configuration cache.
+  val dir = shadercDir
+  val marker = File(dir, "third_party/spirv-tools/CMakeLists.txt")
+  workingDir = dir
   commandLine("python3", "utils/git-sync-deps")
-  onlyIf { !File(shadercDir, "third_party/spirv-tools/CMakeLists.txt").exists() }
+  onlyIf { !marker.exists() }
 }
 val addRustAndroidTarget by tasks.registering(Exec::class) {
   group = "armsx2"
