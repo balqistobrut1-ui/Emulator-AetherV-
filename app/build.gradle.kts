@@ -1,4 +1,7 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.ZipFile
 
 plugins {
   alias(libs.plugins.android.application)
@@ -188,7 +191,8 @@ val verifyEngineApk by tasks.registering {
     }
     val apk = apkDir.get().asFile.listFiles()!!.first { it.extension == "apk" }
     ok("APK ${apk.name} (${apk.length() / 1024 / 1024} MB)")
-    java.util.zip.ZipFile(apk).use { zip ->
+    // NB: plain imports above, because inside a Gradle script `java` resolves to the `java {}` extension.
+    ZipFile(apk).use { zip ->
       val names = zip.entries().toList().map { it.name }
       val so = "lib/arm64-v8a/libemucore.so"
       if (so !in names) fail("$so tidak ada di APK")
@@ -205,7 +209,7 @@ val verifyEngineApk by tasks.registering {
 
       // --- ELF: architecture and exported JNI symbols
       val bytes = zip.getInputStream(zip.getEntry(so)).readBytes()
-      val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+      val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
       if (bytes[0] != 0x7f.toByte() || bytes[1] != 'E'.code.toByte()) fail("$so bukan file ELF")
       val machine = bb.getShort(18).toInt() and 0xFFFF
       if (machine != 183) fail("$so bukan AArch64 (e_machine=$machine)")
