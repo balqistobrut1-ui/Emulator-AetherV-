@@ -61,11 +61,14 @@ object Ps2NativeBridge {
 
     // Input diffing state (only advanced while a VM is actually running).
     private var lastMask = 0
+    private var lastAppliedKey = ""
     private val lastAxisRange = IntArray(8)
 
     private fun record(name: String, ok: Boolean, detail: String) {
         lastStage = name
-        if (!ok) lastError = detail
+        // The runtime "renderer" probe is expected to fail until the first frame is presented, so it must not
+        // raise the fatal-error card.
+        if (!ok && name != "renderer") lastError = detail
         if (ok) Log.i(TAG, "[$name] OK $detail") else Log.e(TAG, "[$name] FAIL $detail")
         val stage = EngineStage(name, ok, detail)
         val idx = stages.indexOfFirst { it.name == name }
@@ -127,11 +130,13 @@ object Ps2NativeBridge {
             val biosName = installBios(context, bios, biosDir) ?: return false
 
             NativeApp.setSetting("Filenames", "BIOS", "string", biosName)
+            setupMemoryCards(context)
             NativeApp.setSetting("EmuCore/GS", "Renderer", "int", EngineMapping.rendererFor(backend).toString())
             NativeApp.setSetting("EmuCore/GS", "upscale_multiplier", "float", resolutionScale.coerceIn(1f, 8f).toString())
             NativeApp.setSetting("EmuCore/Speedhacks", "EECycleRate", "int", EngineMapping.eeCycleRate(eeCycleRatePercent).toString())
             NativeApp.commitSettings()
             NativeApp.setAspectRatio(EngineMapping.aspectFor(aspect))
+            lastAppliedKey = liveKey(backend, resolutionScale, aspect, eeCycleRatePercent)
             record(
                 "settings",
                 true,
@@ -272,8 +277,92 @@ object Ps2NativeBridge {
             .onFailure { record("pause-resume", false, "$it") }
     }
 
-    fun setSpeedPercent(percent: Int) {
-        if (vmActive()) runCatching { NativeApp.setNominalSpeed(percent.coerceIn(10, 800)) }
+    /**
+     * Fast-forward exactly like ARMSX2: push the Turbo scalar, then switch the limiter to Turbo (1);
+     * back to the normal frame limiter (0) when off. (setNominalSpeed only caps FPS, it cannot speed up.)
+     */
+    fun setFastForward(on: Boolean, speed: Int) {
+        if (!vmActive()) return
+        runCatching {
+            if (on) {
+                NativeApp.setTurboScalar(speed.coerceIn(2, 10).toFloat())
+                NativeApp.speedhackLimitermode(1)
+            } else {
+                NativeApp.speedhackLimitermode(0)
+            }
+        }.onFailure { record("fast-forward", false, "$it") }
+    }
+
+    private fun liveKey(backend: GraphicsBackend, scale: Float, aspect: AspectRatioMode, eeRate: Int) =
+        "${backend.name}|$scale|${aspect.name}|$eeRate"
+
+    /** Applies in-game graphics changes to the running core (renderer, resolution, aspect, EE cycle rate). */
+    @Synchronized
+    fun applyLive(backend: GraphicsBackend, scale: Float, aspect: AspectRatioMode, eeRatePercent: Int) {
+        if (!vmActive()) return
+        val key = liveKey(backend, scale, aspect, eeRatePercent)
+        if (key == lastAppliedKey) return
+        val previous = lastAppliedKey
+        lastAppliedKey = key
+        try {
+            if (previous.substringBefore('|') != backend.name) {
+                when (EngineMapping.rendererFor(backend)) {
+                    EngineMapping.RENDERER_VULKAN -> NativeApp.renderVulkan()
+                    EngineMapping.RENDERER_SOFTWARE -> NativeApp.renderSoftware()
+                    else -> NativeApp.renderOpenGL()
+                }
+            }
+            NativeApp.renderUpscalemultiplier(scale.coerceIn(1f, 8f))
+            NativeApp.setAspectRatio(EngineMapping.aspectFor(aspect))
+            NativeApp.speedhackEecyclerate(EngineMapping.eeCycleRate(eeRatePercent))
+            record("settings-live", true, key)
+        } catch (t: Throwable) {
+            record("settings-live", false, "${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    /** Real core save state (the VM image itself), not just a database note. */
+    fun saveState(slot: Int): Boolean {
+        if (!vmActive()) return false
+        return try {
+            NativeApp.saveStateToSlot(slot).also { record("save-state", it, "slot $slot -> $it") }
+        } catch (t: Throwable) {
+            record("save-state", false, "${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
+    }
+
+    fun loadState(slot: Int): Boolean {
+        if (!vmActive()) return false
+        return try {
+            NativeApp.loadStateFromSlot(slot).also {
+                record("load-state", it, "slot $slot -> $it")
+                if (it) { lastMask = 0; lastAxisRange.fill(0) }
+            }
+        } catch (t: Throwable) {
+            record("load-state", false, "${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
+    }
+
+    /**
+     * Makes sure Slot 1 has a real memory card (without one games cannot save) and points the core at
+     * the cards in <data root>/memcards, which is also where SaveDataImporter drops imported saves.
+     */
+    private fun setupMemoryCards(context: Context) {
+        val dir = SaveDataImporter.memcardDir(context)
+        val slot1 = SaveDataImporter.cardFileName(1)
+        if (!File(dir, slot1).exists()) {
+            val created = runCatching { NativeApp.createMemoryCard(slot1, 1, 1) }.getOrDefault(false)
+            record("memcard-create", created, "Membuat $slot1 (8 MB) -> $created")
+        }
+        val slot2 = SaveDataImporter.cardFileName(2)
+        val hasSlot2 = File(dir, slot2).exists()
+        NativeApp.setSetting("MemoryCards", "Slot1_Enable", "bool", "true")
+        NativeApp.setSetting("MemoryCards", "Slot1_Filename", "string", slot1)
+        NativeApp.setSetting("MemoryCards", "Slot2_Enable", "bool", hasSlot2.toString())
+        NativeApp.setSetting("MemoryCards", "Slot2_Filename", "string", slot2)
+        record("memcard", true, "Slot1=$slot1 (${File(dir, slot1).length() / 1024} KB)" + if (hasSlot2) ", Slot2=$slot2" else "")
     }
 
     /** Releases every held input so nothing stays pressed after pause/exit. */

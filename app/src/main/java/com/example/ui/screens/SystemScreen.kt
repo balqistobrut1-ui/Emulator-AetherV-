@@ -172,6 +172,9 @@ fun SystemScreen(
             }
         }
 
+        // Real memory card / save data import (used by the ARMSX2 core)
+        item { SaveDataImportCard() }
+
         // Memory Cards
         item {
             Text("Memory Card Virtual (8 MB)", style = MaterialTheme.typography.titleLarge)

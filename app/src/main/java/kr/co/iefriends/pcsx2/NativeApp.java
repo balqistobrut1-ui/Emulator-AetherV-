@@ -114,6 +114,18 @@ public class NativeApp {
     public static native void speedhackEecyclerate(int value);
     public static native void speedhackEecycleskip(int value);
 
+    // ---- save states, fast-forward, live graphics, memory cards (same signatures as ARMSX2) ----
+    public static native boolean saveStateToSlot(int slot);
+    public static native boolean loadStateFromSlot(int slot);
+    /** Fast-forward scalar for Turbo mode (speedhackLimitermode(1)); 0.05..10.0. */
+    public static native void setTurboScalar(float scalar);
+    public static native void renderUpscalemultiplier(float value);
+    public static native void renderSoftware();
+    public static native void renderOpenGL();
+    public static native void renderVulkan();
+    public static native boolean createMemoryCard(String name, int type, int fileType);
+    public static native boolean isMemoryCard(String name);
+
     // ---------------------------------------------------------------- callbacks from native code
     // Resolved by name/signature in Java_..._NativeApp_initialize; do not rename or change them.
 
