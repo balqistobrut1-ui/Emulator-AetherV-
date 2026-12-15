@@ -59,7 +59,11 @@ fun SaveDataImportCard(modifier: Modifier = Modifier) {
         }
     }
 
-    GlassCard(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Where AetherV keeps its data (public /AetherV folder when allowed)
+    StorageAccessCard()
+
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -95,5 +99,6 @@ fun SaveDataImportCard(modifier: Modifier = Modifier) {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
         }
+    }
     }
 }

@@ -243,6 +243,8 @@ fun PerGameSettingsScreen(
             }
         }
 
+        GameSaveDataCard(game = game)
+
         Button(
             onClick = {
                 onSave(
