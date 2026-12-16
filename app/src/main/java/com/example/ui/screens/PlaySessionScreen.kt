@@ -203,6 +203,7 @@ fun PlaySessionScreen(
 
     var fps by remember { mutableFloatStateOf(0f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
+    var speedPct by remember { mutableFloatStateOf(0f) }
     var thermalStatus by remember { mutableIntStateOf(hardwareProfile.thermalStatusCode) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
 
@@ -245,7 +246,9 @@ fun PlaySessionScreen(
                     backend = activeBackend,
                     resolutionScale = activeScale,
                     aspect = settings.aspectRatio,
-                    eeCycleRatePercent = eeRate
+                    eeCycleRatePercent = eeRate,
+                    gameId = game.id,
+                    widescreenPatch = game.customWidescreen ?: settings.widescreenPatch
                 )
             }
             if (prepared) {
@@ -367,9 +370,11 @@ fun PlaySessionScreen(
                         Ps2NativeBridge.pollRuntime()
                         fps = Ps2NativeBridge.fps()
                         frameMs = Ps2NativeBridge.frameTimeMs()
+                        speedPct = Ps2NativeBridge.speedPercent()
                     } else {
                         fps = 0f
                         frameMs = 0f
+                        speedPct = 0f
                     }
                     windowStartNs = nowNs
                     thermalStatus = HardwareProfiler.readThermalStatus(context)
@@ -508,7 +513,8 @@ fun PlaySessionScreen(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "${hudSpeed}x",
+                                        // "3x" is the selected multiplier; the percentage is the speed the core really reaches.
+                                        text = if (speedPct > 0f) "${hudSpeed}x • ${speedPct.roundToInt()}%" else "${hudSpeed}x",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (isFastForward) Color(0xFF60A5FA) else Color.White
                                     )
@@ -626,26 +632,61 @@ fun PlaySessionScreen(
                 color = Color(0xFF0F172A).copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, Color(0xFF3B82F6))
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "Seret D-Pad, Analog, atau Tombol Aksi",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
-                    )
-                    OutlinedButton(onClick = onResetTouchLayout) {
-                        Text("Reset", color = Color.White)
-                    }
-                    Button(
-                        onClick = {
-                            isEditingTouchInGame = false
-                            isPaused = true
-                        }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Selesai")
+                        Text(
+                            text = "Seret D-Pad, Analog, atau Tombol Aksi",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
+                        OutlinedButton(onClick = onResetTouchLayout) {
+                            Text("Reset", color = Color.White)
+                        }
+                        Button(
+                            onClick = {
+                                isEditingTouchInGame = false
+                                isPaused = true
+                            }
+                        ) {
+                            Text("Selesai")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ukuran ${(settings.touchScale * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                            Slider(
+                                value = settings.touchScale,
+                                onValueChange = { v -> onUpdateSettings { it.copy(touchScale = v) } },
+                                valueRange = 0.75f..1.35f
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Transparansi ${(settings.touchOpacity * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                            Slider(
+                                value = settings.touchOpacity,
+                                onValueChange = { v -> onUpdateSettings { it.copy(touchOpacity = v) } },
+                                valueRange = 0.25f..1.0f
+                            )
+                        }
                     }
                 }
             }
@@ -763,6 +804,8 @@ private fun PauseMenu(
                 .fillMaxWidth(0.82f),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            // A translucent copy of the surface colour no longer maps to onSurface, which left the text dark.
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
         ) {
             Column(
