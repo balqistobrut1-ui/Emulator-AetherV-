@@ -90,7 +90,9 @@ object Ps2NativeBridge {
         backend: GraphicsBackend,
         resolutionScale: Float,
         aspect: AspectRatioMode,
-        eeCycleRatePercent: Int
+        eeCycleRatePercent: Int,
+        gameId: Long = 0L,
+        widescreenPatch: Boolean = false
     ): Boolean {
         stages.clear()
         lastError = null
@@ -105,14 +107,17 @@ object Ps2NativeBridge {
         try {
             NativeApp.attach(context, vmListener)
 
-            val dataRoot = context.getExternalFilesDir(null) ?: context.filesDir
-            val biosDir = File(context.filesDir, "bios").apply { mkdirs() }
+            // Public /storage/emulated/0/AetherV when "all files access" is granted, else the private folder.
+            val dataRoot = AppStorage.currentRoot(context)
+            if (AppStorage.activeRoot == null) AppStorage.migrateFromPrivate(context)
+            val biosDir = File(dataRoot, "bios").apply { mkdirs() }
 
             val resCount = syncResources(context, File(dataRoot, "resources"))
             record("resources", resCount > 0, "$resCount file resource disalin ke ${dataRoot.absolutePath}/resources")
             if (resCount <= 0) return false
 
             if (!coreInitialized) {
+                AppStorage.activeRoot = dataRoot
                 NativeApp.initialize(dataRoot.absolutePath, biosDir.absolutePath, Build.VERSION.SDK_INT)
                 runCatching {
                     org.libsdl.app.SDLControllerManager.nativeSetupJNI()
@@ -130,7 +135,8 @@ object Ps2NativeBridge {
             val biosName = installBios(context, bios, biosDir) ?: return false
 
             NativeApp.setSetting("Filenames", "BIOS", "string", biosName)
-            setupMemoryCards(context)
+            setupMemoryCards(context, gameId)
+            NativeApp.setSetting("EmuCore", "EnableWideScreenPatches", "bool", widescreenPatch.toString())
             NativeApp.setSetting("EmuCore/GS", "Renderer", "int", EngineMapping.rendererFor(backend).toString())
             NativeApp.setSetting("EmuCore/GS", "upscale_multiplier", "float", resolutionScale.coerceIn(1f, 8f).toString())
             NativeApp.setSetting("EmuCore/Speedhacks", "EECycleRate", "int", EngineMapping.eeCycleRate(eeCycleRatePercent).toString())
@@ -349,9 +355,12 @@ object Ps2NativeBridge {
      * Makes sure Slot 1 has a real memory card (without one games cannot save) and points the core at
      * the cards in <data root>/memcards, which is also where SaveDataImporter drops imported saves.
      */
-    private fun setupMemoryCards(context: Context) {
+    private fun setupMemoryCards(context: Context, gameId: Long) {
         val dir = SaveDataImporter.memcardDir(context)
-        val slot1 = SaveDataImporter.cardFileName(1)
+        val defaultSlot1 = SaveDataImporter.cardFileName(1)
+        // A card imported from the game's Tuning screen wins over the shared Slot 1 card.
+        val gameCard = SaveDataImporter.perGameCardName(gameId)
+        val slot1 = if (gameId > 0 && File(dir, gameCard).exists()) gameCard else defaultSlot1
         if (!File(dir, slot1).exists()) {
             val created = runCatching { NativeApp.createMemoryCard(slot1, 1, 1) }.getOrDefault(false)
             record("memcard-create", created, "Membuat $slot1 (8 MB) -> $created")
@@ -416,6 +425,9 @@ object Ps2NativeBridge {
     }
 
     fun fps(): Float = if (vmActive()) runCatching { NativeApp.getFPS() }.getOrDefault(0f) else 0f
+
+    /** Real emulation speed in percent (100 = full speed); shows whether fast-forward truly speeds up. */
+    fun speedPercent(): Float = if (vmActive()) runCatching { NativeApp.getEmuSpeedPercent() }.getOrDefault(0f) else 0f
 
     fun frameTimeMs(): Float = if (vmActive()) runCatching { NativeApp.getAverageFrameTime() }.getOrDefault(0f) else 0f
 
