@@ -56,10 +56,13 @@ object AppStorage {
         return active.absolutePath != dataRoot(context).absolutePath
     }
 
+    /** Drop folder for save data (BESLES-... folders, .psu files); merged into the folder memory card at launch. */
+    fun savesDir(context: Context): File = File(currentRoot(context), "saves")
+
     /** Creates the sub-folders users are expected to drop files into. */
     fun ensureLayout(context: Context): File {
         val root = dataRoot(context)
-        listOf("bios", "memcards", "sstates").forEach { File(root, it).mkdirs() }
+        listOf("bios", "memcards", "sstates", "saves").forEach { File(root, it).mkdirs() }
         return root
     }
 

@@ -63,6 +63,9 @@ fun SaveDataImportCard(modifier: Modifier = Modifier) {
     // Where AetherV keeps its data (public /AetherV folder when allowed)
     StorageAccessCard()
 
+    // Save folders (BESLES-...) and .psu files
+    FolderSaveCard()
+
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
