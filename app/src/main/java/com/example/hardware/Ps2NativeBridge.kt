@@ -360,8 +360,23 @@ object Ps2NativeBridge {
         val defaultSlot1 = SaveDataImporter.cardFileName(1)
         // A card imported from the game's Tuning screen wins over the shared Slot 1 card.
         val gameCard = SaveDataImporter.perGameCardName(gameId)
-        val slot1 = if (gameId > 0 && File(dir, gameCard).exists()) gameCard else defaultSlot1
-        if (!File(dir, slot1).exists()) {
+        val hasGameCard = gameId > 0 && File(dir, gameCard).exists()
+        // Folder mode: <data root>/memcards/Mcd001 is a directory, which the core opens as a folder card.
+        // Saves dropped into <data root>/saves (BESLES-... folders, .psu) are merged into it before boot.
+        val folderMode = !hasGameCard && SaveDropImporter.isFolderModeEnabled(dir)
+        if (folderMode) {
+            val report = runCatching {
+                SaveDropImporter.importAll(AppStorage.savesDir(context), SaveDropImporter.folderCard(dir))
+            }.getOrNull()
+            // Informational only (ok=true) so a skipped file never raises the fatal-error card.
+            record("save-drop", true, report?.summary() ?: "Folder saves tidak bisa dibaca")
+        }
+        val slot1 = when {
+            hasGameCard -> gameCard
+            folderMode -> SaveDropImporter.FOLDER_CARD_NAME
+            else -> defaultSlot1
+        }
+        if (!folderMode && !File(dir, slot1).exists()) {
             val created = runCatching { NativeApp.createMemoryCard(slot1, 1, 1) }.getOrDefault(false)
             record("memcard-create", created, "Membuat $slot1 (8 MB) -> $created")
         }
@@ -371,7 +386,12 @@ object Ps2NativeBridge {
         NativeApp.setSetting("MemoryCards", "Slot1_Filename", "string", slot1)
         NativeApp.setSetting("MemoryCards", "Slot2_Enable", "bool", hasSlot2.toString())
         NativeApp.setSetting("MemoryCards", "Slot2_Filename", "string", slot2)
-        record("memcard", true, "Slot1=$slot1 (${File(dir, slot1).length() / 1024} KB)" + if (hasSlot2) ", Slot2=$slot2" else "")
+        record(
+            "memcard",
+            true,
+            "Slot1=$slot1" + (if (folderMode) " (folder)" else " (${File(dir, slot1).length() / 1024} KB)") +
+                if (hasSlot2) ", Slot2=$slot2" else ""
+        )
     }
 
     /** Releases every held input so nothing stays pressed after pause/exit. */
