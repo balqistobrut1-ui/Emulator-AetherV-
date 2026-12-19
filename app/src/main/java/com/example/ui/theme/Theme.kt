@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -14,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.model.AppThemeMode
 
 private val BlackColorScheme = darkColorScheme(
@@ -99,6 +103,17 @@ fun AetherVTheme(
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = isLight
                 isAppearanceLightNavigationBars = isLight
+                // Full-screen (immersive) for the whole app: hide the status bar and the back/home/recents
+                // bar. A swipe from the screen edge reveals them briefly and they hide again by themselves.
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                // Draw into the notch / punch-hole area instead of leaving a black strip.
+                val cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                if (window.attributes.layoutInDisplayCutoutMode != cutoutMode) {
+                    window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = cutoutMode }
+                }
             }
         }
     }

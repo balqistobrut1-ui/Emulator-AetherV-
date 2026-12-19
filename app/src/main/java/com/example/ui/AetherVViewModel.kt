@@ -207,7 +207,10 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
     fun savePerGameSettings(updated: GameEntity) {
         viewModelScope.launch {
             repository.updateGame(updated)
-            _editingGameSettings.value = updated
+            // Only refresh the open editor; setting it unconditionally re-opened the screen right after Save closed it.
+            if (_editingGameSettings.value?.id == updated.id) {
+                _editingGameSettings.value = updated
+            }
             if (_activeGame.value?.id == updated.id) {
                 _activeGame.value = updated
             }

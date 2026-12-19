@@ -42,19 +42,8 @@ class AetherVRepository(
                 )
             )
         }
-        if (gameDao.countGames() == 0) {
-            gameDao.insertGame(
-                GameEntity(
-                    title = "AetherV GPU & Input Benchmark",
-                    serial = "AETH-00001",
-                    format = "ELF",
-                    uriString = "builtin://aetherv-benchmark",
-                    sizeBytes = 4_718_592L,
-                    region = "Built-in Test",
-                    isBuiltInTest = true
-                )
-            )
-        }
+        // The simulated "AetherV GPU & Input Benchmark" had no PS2 behind it; remove it from existing libraries.
+        gameDao.findByUri("builtin://aetherv-benchmark")?.let { gameDao.deleteGameById(it.id) }
     }
 
     suspend fun upsertGameIfNew(game: GameEntity) {

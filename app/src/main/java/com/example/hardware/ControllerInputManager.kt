@@ -93,10 +93,8 @@ class ControllerInputManager(private val context: Context) {
     fun refreshConnectedGamepads() {
         val list = InputDevice.getDeviceIds().toList().mapNotNull { id ->
             val dev = InputDevice.getDevice(id) ?: return@mapNotNull null
-            val sources = dev.sources
-            val isGamepad = (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-            if (isGamepad && !dev.isVirtual) {
+            // Only genuine controllers: the fingerprint sensor ("uinput-fpc") also advertises gamepad sources.
+            if (GamepadFilter.isRealGamepad(dev.name, dev.sources, dev.isVirtual, faceButtonCount(dev))) {
                 ConnectedGamepadInfo(
                     id = dev.id,
                     name = dev.name ?: "External Gamepad",
@@ -106,6 +104,15 @@ class ControllerInputManager(private val context: Context) {
         }
         _connectedGamepads.value = list
     }
+
+    private fun faceButtonCount(dev: InputDevice): Int = runCatching {
+        dev.hasKeys(
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BUTTON_X,
+            KeyEvent.KEYCODE_BUTTON_Y
+        ).count { it }
+    }.getOrDefault(0)
 
     fun setTouchButton(button: Ps2Button, pressed: Boolean, hapticEnabled: Boolean) {
         val changed = if (pressed) touchPressed.add(button) else touchPressed.remove(button)
@@ -128,6 +135,7 @@ class ControllerInputManager(private val context: Context) {
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
         val dev = event.device ?: return false
+        if (GamepadFilter.isIgnoredName(dev.name)) return false
         val isGamepad = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
             (event.source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
             (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
@@ -162,6 +170,7 @@ class ControllerInputManager(private val context: Context) {
     }
 
     fun handleMotionEvent(event: MotionEvent): Boolean {
+        if (GamepadFilter.isIgnoredName(event.device?.name)) return false
         if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK ||
             event.action != MotionEvent.ACTION_MOVE
         ) {

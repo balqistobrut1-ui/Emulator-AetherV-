@@ -1,0 +1,91 @@
+name: ARMSX2 Android ARM64 core build
+
+on:
+  push:
+    branches:
+      - engine/armsx2-arm64
+    paths:
+      - ".github/workflows/armsx2-android-core.yml"
+      - ".gitmodules"
+      - "third_party/ARMSX2"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/armsx2-android-core.yml"
+      - ".gitmodules"
+      - "third_party/ARMSX2"
+
+permissions:
+  contents: read
+
+jobs:
+  build-armsx2-core:
+    name: Build ARMSX2 emucore (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout AetherV with ARMSX2 submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v4
+
+      - name: Install pinned native build tools
+        run: |
+          sdkmanager "platforms;android-35" "ndk;29.0.14206865" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+
+      - name: Install Rust target required by librashader
+        run: rustup target add aarch64-linux-android
+
+      - name: Verify exact upstream checkout
+        run: |
+          test -f third_party/ARMSX2/platforms/android/app/src/main/cpp/CMakeLists.txt
+          git -C third_party/ARMSX2 rev-parse HEAD
+          git -C third_party/ARMSX2 submodule status --recursive
+
+      - name: Sync shaderc dependencies
+        working-directory: third_party/ARMSX2/platforms/android/app/src/main/cpp/3rdparty/shaderc
+        run: python3 utils/git-sync-deps
+
+      - name: Configure ARMSX2 Android native project
+        run: |
+          cmake -S third_party/ARMSX2/platforms/android/app/src/main/cpp \
+            -B build/armsx2-android-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_TESTS=OFF \
+            -DENABLE_QT_UI=OFF \
+            -DUSE_OPENGL=ON \
+            -DUSE_VULKAN=ON
+
+      - name: Build PCSX2 ARM64 shared core
+        run: cmake --build build/armsx2-android-arm64 --target emucore --parallel 2
+
+      - name: Verify ARM64 ELF output
+        run: |
+          CORE="$(find build/armsx2-android-arm64 -name libemucore.so -type f -print -quit)"
+          test -n "$CORE"
+          test -s "$CORE"
+          file "$CORE"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$CORE" | grep -E "Class:|Machine:"
+
+      - name: Upload core and diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: armsx2-arm64-core
+          path: |
+            build/armsx2-android-arm64/libemucore.so
+            build/armsx2-android-arm64/CMakeCache.txt
+            build/armsx2-android-arm64/CMakeFiles/CMakeOutput.log
+            build/armsx2-android-arm64/CMakeFiles/CMakeError.log
+          if-no-files-found: warn

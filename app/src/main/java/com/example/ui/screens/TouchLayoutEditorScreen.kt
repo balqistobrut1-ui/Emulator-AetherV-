@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.example.hardware.ControllerState
 import com.example.model.EmulatorSettings
 import com.example.ui.components.VirtualDualShockOverlay
+import kotlin.math.roundToInt
 
 @Composable
 fun TouchLayoutEditorScreen(
@@ -76,6 +78,38 @@ fun TouchLayoutEditorScreen(
                         modifier = Modifier.testTag("close_touch_editor_button")
                     ) {
                         Text("Selesai & Simpan")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Ukuran tombol ${(settings.touchScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White
+                        )
+                        Slider(
+                            value = settings.touchScale,
+                            onValueChange = { v -> onUpdateSettings { it.copy(touchScale = v) } },
+                            valueRange = 0.75f..1.35f,
+                            modifier = Modifier.testTag("touch_size_slider")
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Transparansi ${(settings.touchOpacity * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White
+                        )
+                        Slider(
+                            value = settings.touchOpacity,
+                            onValueChange = { v -> onUpdateSettings { it.copy(touchOpacity = v) } },
+                            valueRange = 0.25f..1.0f,
+                            modifier = Modifier.testTag("touch_opacity_slider")
+                        )
                     }
                 }
             }
