@@ -27,6 +27,7 @@ public final class NativeApp {
             contextReference = new WeakReference<>(appContext);
             SDLControllerManager.nativeSetupJNI();
             SDLControllerManager.initialize();
+            SDLControllerManager.pollInputDevices();
             File dataDirectory = appContext.getFilesDir();
             initialize(dataDirectory.getAbsolutePath(), Build.VERSION.SDK_INT);
             initialized = true;
