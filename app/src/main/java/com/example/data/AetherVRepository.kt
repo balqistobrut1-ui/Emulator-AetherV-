@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.model.BiosEntity
 import com.example.model.GameEntity
+import com.example.model.DownloadedGameSaveEntity
 import com.example.model.MemoryCardEntity
 import com.example.model.SaveStateEntity
 import kotlinx.coroutines.flow.Flow
@@ -14,10 +15,12 @@ class AetherVRepository(
     private val biosDao = database.biosDao()
     private val saveStateDao = database.saveStateDao()
     private val memoryCardDao = database.memoryCardDao()
+    private val downloadedSaveDao = database.downloadedGameSaveDao()
 
     val allGames: Flow<List<GameEntity>> = gameDao.observeAllGames()
     val allBios: Flow<List<BiosEntity>> = biosDao.observeAllBios()
     val allMemoryCards: Flow<List<MemoryCardEntity>> = memoryCardDao.observeAllMemoryCards()
+    val downloadedGameSaves: Flow<List<DownloadedGameSaveEntity>> = downloadedSaveDao.observeAll()
 
     suspend fun ensureSeedData() {
         if (memoryCardDao.countCards() == 0) {
@@ -117,6 +120,13 @@ class AetherVRepository(
         saveStateDao.getSlot(gameId, slotIndex)
 
     suspend fun deleteSaveState(id: Long) = saveStateDao.deleteStateById(id)
+
+    suspend fun addDownloadedGameSave(save: DownloadedGameSaveEntity): Long = downloadedSaveDao.insert(save)
+
+    suspend fun deleteDownloadedGameSave(id: Long) = downloadedSaveDao.deleteById(id)
+
+    fun observeDownloadedSavesForGame(serial: String): Flow<List<DownloadedGameSaveEntity>> =
+        downloadedSaveDao.observeForGame(serial)
 
     suspend fun formatMemoryCard(card: MemoryCardEntity) {
         memoryCardDao.updateMemoryCard(
