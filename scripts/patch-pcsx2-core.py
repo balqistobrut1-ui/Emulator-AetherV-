@@ -58,7 +58,7 @@ def patch_pnach_startup(source: Path) -> None:
     if state_position < 0:
         raise SystemExit("PCXS2 VM running-state marker not found")
     boot_block = text[run_vm_start:state_position]
-    if "VMManager::ReloadPatches(true);" in boot_block:
+    if any(line.strip() == "VMManager::ReloadPatches(true);" for line in boot_block.splitlines()):
         raise SystemExit("PNACH reload already exists in runVMThread; review before continuing")
     if needle not in text:
         raise SystemExit("Expected PCSX2 VM boot block not found in native-lib.cpp")
