@@ -42,4 +42,17 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Run Kotlin unit tests without assembling APK
-        run: ./gradlew testDebugUnitTest --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew testDebugUnitTest --no-daemon --no-configuration-cache 2>&1 | tee gradle-test.log; then
+              exit 0
+            fi
+            if ! grep -Eqi "429|Too Many Requests" gradle-test.log; then
+              exit 1
+            fi
+            echo "Maven Central rate-limited this run; retrying in $((attempt * 30)) seconds."
+            sleep $((attempt * 30))
+          done
+          exit 1
