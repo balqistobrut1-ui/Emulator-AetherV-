@@ -98,6 +98,7 @@ object DownloadedSaveInspector {
                     detectedFormat = format,
                     sizeBytes = if (metadata.second >= 0L) metadata.second else total + headerCount,
                     sha256 = digest.digest().joinToString("") { "%02x".format(it) },
+                    completionLabel = completionLabel,
                     isCompatible = false,
                     compatibilityNote = if (serial.isBlank()) {
                         "Serial game tidak ditemukan. Perlu pilih game secara manual."
