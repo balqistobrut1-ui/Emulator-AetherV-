@@ -56,6 +56,7 @@ fun VirtualDualShockOverlay(
     onPauseClick: () -> Unit = {},
     isEditMode: Boolean = false,
     onDragGroup: ((group: String, dx: Float, dy: Float) -> Unit)? = null,
+    onDragButton: ((button: Ps2Button, dx: Float, dy: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val alpha = settings.touchOpacity.coerceIn(0.2f, 1f)
@@ -137,7 +138,8 @@ fun VirtualDualShockOverlay(
                 buttonAlpha = ::buttonAlpha,
                 buttonOffset = ::buttonOffset,
                 isEditMode = isEditMode,
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
+                onDragButton = onDragButton
             )
         }
 
@@ -263,7 +265,8 @@ private fun DpadCluster(
     buttonAlpha: (Ps2Button) -> Float,
     buttonOffset: (Ps2Button) -> IntOffset,
     isEditMode: Boolean,
-    onButtonChanged: (Ps2Button, Boolean) -> Unit
+    onButtonChanged: (Ps2Button, Boolean) -> Unit,
+    onDragButton: ((Ps2Button, Float, Float) -> Unit)?
 ) {
     val btnSize = (40 * scale).dp
     Column(
@@ -277,7 +280,8 @@ private fun DpadCluster(
             alpha = buttonAlpha(Ps2Button.UP),
             isEditMode = isEditMode,
             modifier = Modifier.size((40 * buttonScale(Ps2Button.UP)).dp).offset { buttonOffset(Ps2Button.UP) },
-            onButtonChanged = onButtonChanged
+            onButtonChanged = onButtonChanged,
+            onDragButton = onDragButton
         )
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             VectorTouchPadButton(
@@ -316,8 +320,12 @@ private fun FaceButtonsCluster(
     pressed: Set<Ps2Button>,
     alpha: Float,
     scale: Float,
+    buttonScale: (Ps2Button) -> Float,
+    buttonAlpha: (Ps2Button) -> Float,
+    buttonOffset: (Ps2Button) -> IntOffset,
     isEditMode: Boolean,
-    onButtonChanged: (Ps2Button, Boolean) -> Unit
+    onButtonChanged: (Ps2Button, Boolean) -> Unit,
+    onDragButton: ((Ps2Button, Float, Float) -> Unit)?
 ) {
     val btnSize = (42 * scale).dp
     Column(
@@ -373,7 +381,8 @@ private fun VectorTouchPadButton(
     alpha: Float,
     isEditMode: Boolean,
     modifier: Modifier = Modifier,
-    onButtonChanged: (Ps2Button, Boolean) -> Unit
+    onButtonChanged: (Ps2Button, Boolean) -> Unit,
+    onDragButton: ((Ps2Button, Float, Float) -> Unit)? = null
 ) {
     val bgColor = if (isPressed) {
         accent.copy(alpha = (alpha + 0.25f).coerceAtMost(0.95f))
@@ -395,6 +404,13 @@ private fun VectorTouchPadButton(
                                 val event = awaitPointerEvent()
                             } while (event.changes.any { it.pressed })
                             onButtonChanged(button, false)
+                        }
+                    }
+                } else if (onDragButton != null) {
+                    Modifier.pointerInput(button) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            onDragButton(button, dragAmount.x, dragAmount.y)
                         }
                     }
                 } else Modifier
