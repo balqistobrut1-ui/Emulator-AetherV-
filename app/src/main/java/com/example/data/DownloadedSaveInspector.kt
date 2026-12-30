@@ -18,20 +18,24 @@ object DownloadedSaveInspector {
     suspend fun inspect(context: Context, uri: Uri): DownloadedGameSaveEntity? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val metadata = context.contentResolver.query(
-                    uri,
-                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                    null,
-                    null,
-                    null
-                )?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@runCatching null
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    val name = if (nameIndex >= 0) cursor.getString(nameIndex) ?: "unknown_save" else "unknown_save"
-                    val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
-                    name to size
-                } ?: return@runCatching null
+                val metadata = runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (!cursor.moveToFirst()) null
+                        else {
+                            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            val name = if (nameIndex >= 0) cursor.getString(nameIndex) ?: "unknown_save" else "unknown_save"
+                            val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
+                            name to size
+                        }
+                    }
+                }.getOrNull() ?: ("unknown_save" to -1L)
 
                 val digest = MessageDigest.getInstance("SHA-256")
                 val header = ByteArray(64 * 1024)
