@@ -284,8 +284,10 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
             val save = inspected.copy(
                 gameId = matchedGame?.id,
                 gameSerial = inspected.gameSerial.ifBlank { matchedGame?.serial.orEmpty() },
-                compatibilityNote = if (matchedGame != null) {
-                    "Dikelompokkan ke ${matchedGame.title}. Format belum diterapkan ke core."
+                compatibilityNote = if (matchedGame != null && inspected.gameSerial.isBlank()) {
+                    "Serial tidak ada; diasosiasikan ke game yang sedang dibuka: ${matchedGame.title}. Format belum diterapkan ke core."
+                } else if (matchedGame != null) {
+                    "Serial cocok dengan ${matchedGame.title}. Format belum diterapkan ke core."
                 } else inspected.compatibilityNote
             )
             repository.addDownloadedGameSave(save)
