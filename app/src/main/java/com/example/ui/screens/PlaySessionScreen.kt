@@ -331,16 +331,15 @@ fun PlaySessionScreen(
             modifier = viewportModifier
                 .background(Color(0xFF04060B))
         ) {
-            if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
-                AndroidView(
+            AndroidView(
                     factory = { ctx ->
                         SurfaceView(ctx).apply {
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    Ps2NativeBridge.nativeSetSurface(holder.surface, holder.surfaceFrame.width(), holder.surfaceFrame.height())
                                 }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                                    Ps2NativeBridge.nativeSetSurface(holder.surface)
+                                    Ps2NativeBridge.nativeSetSurface(holder.surface, width, height)
                                 }
                                 override fun surfaceDestroyed(holder: SurfaceHolder) {
                                     Ps2NativeBridge.nativeSetSurface(null)
@@ -350,7 +349,7 @@ fun PlaySessionScreen(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-            } else {
+            if (!nativeBooted || !Ps2NativeBridge.isNativeCoreLoaded) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
