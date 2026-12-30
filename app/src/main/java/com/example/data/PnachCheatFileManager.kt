@@ -77,23 +77,8 @@ object PnachCheatFileManager {
         require(target.length() in 1L..MAX_FILE_BYTES) { "Ukuran file cheat tidak valid." }
 
         val original = target.readText(Charsets.UTF_8)
-        val parsed = PnachCheatParser.parse(original)
-        require(patchIndex in parsed.patches.indices) { "Indeks patch tidak valid." }
-        val sourceLine = parsed.patches[patchIndex].sourceLine - 1
-        val lines = original.split("\\n").toMutableList()
-        val line = lines[sourceLine]
-        val updated = Regex(
-            """^(\\s*patch\\s*=\\s*)[01](\\s*,.*)$""",
-            RegexOption.IGNORE_CASE
-        ).replace(line) { match ->
-            match.groupValues[1] + (if (enabled) "1" else "0") + match.groupValues[2]
-        }
-        require(updated != line || parsed.patches[patchIndex].enabled == enabled) {
-            "Baris patch tidak dapat diperbarui."
-        }
-        lines[sourceLine] = updated
-        val newText = lines.joinToString("\\n")
-        val newParsed = PnachCheatParser.parse(newText)
+        val updatedText = PnachCheatParser.setPatchEnabled(original, patchIndex, enabled)
+        val newParsed = PnachCheatParser.parse(updatedText)
         val staged = File(directory, "$safeSerial.pnach.tmp")
         val backup = File(directory, "$safeSerial.pnach.bak")
         staged.writeText(newText, Charsets.UTF_8)
