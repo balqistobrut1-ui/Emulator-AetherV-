@@ -248,6 +248,16 @@ fun PlaySessionScreen(
         }
     }
 
+    LaunchedEffect(isPaused, nativeBooted) {
+        if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
+            if (isPaused || isEditingTouchInGame) {
+                Ps2NativeBridge.nativePause()
+            } else {
+                Ps2NativeBridge.nativeResume()
+            }
+        }
+    }
+
     DisposableEffect(game.id) {
         onDispose {
             if (Ps2NativeBridge.isNativeCoreLoaded) {
@@ -279,7 +289,8 @@ fun PlaySessionScreen(
                             controllerState.rightStickX,
                             controllerState.rightStickY
                         )
-                        Ps2NativeBridge.nativeStepFrame(speedMul.toInt().coerceAtLeast(1))
+                        val coreFps = Ps2NativeBridge.nativeStepFrame(speedMul.toInt().coerceAtLeast(1))
+                        if (coreFps > 0f) fps = coreFps
                     }
 
                     val moveX = controllerState.leftStickX +
