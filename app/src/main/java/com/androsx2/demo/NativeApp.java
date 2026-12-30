@@ -61,6 +61,7 @@ public final class NativeApp {
     public static native void resetKeyStatus();
 
     public static native void setDefaultRenderer(int renderer);
+    public static native void setAspectRatio(int type);
     public static native void speedhackEecyclerate(int value);
     public static native void speedhackEecycleskip(int value);
     public static native void renderUpscalemultiplier(float value);
