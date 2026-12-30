@@ -54,6 +54,11 @@ fun TouchLayoutEditorScreen(settings: EmulatorSettings, onUpdateSettings: ((Emul
                 "rstick" -> s.copy(rightStickOffsetX = s.rightStickOffsetX + dx, rightStickOffsetY = s.rightStickOffsetY + dy)
                 else -> s
             } }
+        }, onDragButton = { button, dx, dy ->
+            onUpdateSettings { s -> s.copy(
+                touchButtonOffsetX = s.touchButtonOffsetX + (button.name to ((s.touchButtonOffsetX[button.name] ?: 0f) + dx)),
+                touchButtonOffsetY = s.touchButtonOffsetY + (button.name to ((s.touchButtonOffsetY[button.name] ?: 0f) + dy))
+            ) }
         })
     }
 }
