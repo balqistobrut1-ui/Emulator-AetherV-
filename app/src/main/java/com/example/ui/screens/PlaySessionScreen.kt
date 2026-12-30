@@ -84,6 +84,7 @@ import com.example.model.DeviceHardwareProfile
 import com.example.model.DownloadedGameSaveEntity
 import com.example.model.EmulatorSettings
 import com.example.model.GameEntity
+import com.example.model.MemoryCardEntity
 import com.example.model.GraphicsBackend
 import com.example.model.SaveStateEntity
 import com.example.ui.components.VirtualDualShockOverlay
@@ -119,6 +120,8 @@ fun PlaySessionScreen(
     connectedGamepads: List<ConnectedGamepadInfo>,
     saveStates: List<SaveStateEntity>,
     downloadedGameSaves: List<DownloadedGameSaveEntity>,
+    memoryCards: List<MemoryCardEntity>,
+    onImportSavePackageToCard: (MemoryCardEntity, Uri) -> Unit,
     onImportDownloadedGameSave: (Uri) -> Unit,
     onDeleteDownloadedGameSave: (Long) -> Unit,
     onTouchButtonChanged: (Ps2Button, Boolean) -> Unit,
@@ -866,11 +869,44 @@ fun PlaySessionScreen(
                                                     Icon(Icons.Rounded.Delete, contentDescription = "Hapus dari katalog")
                                                 }
                                             }
+                                            Column(
+                                                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                                            ) {
+                                                val installable = save.extension.lowercase() in setOf("psu", "max", "cbs", "sps", "xps", "psv")
+                                                val targetCards = memoryCards.filter { it.imagePath != null && it.isMounted }
+                                                if (installable && targetCards.isNotEmpty()) {
+                                                    Text("Pasang ke memory card:", style = MaterialTheme.typography.labelMedium)
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        targetCards.forEach { card ->
+                                                            OutlinedButton(
+                                                                onClick = {
+                                                                    onImportSavePackageToCard(card, Uri.parse(save.uriString))
+                                                                }
+                                                            ) {
+                                                                Text("Slot ${card.slotNumber}")
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    Text(
+                                                        text = if (!installable) {
+                                                            "File ini bukan paket save yang dapat dipasang langsung."
+                                                        } else {
+                                                            "Belum ada image memory card aktif. Impor image kartu dari menu Sistem."
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                                 Text(
-                                    "Penerapan langsung ke game menunggu backend PS2 yang mendukung akses save. File asli tetap dipertahankan dan belum akan menimpa data game.",
+                                    "Save dapat dimasukkan ke image memory card virtual. Game baru dapat membacanya setelah runtime PS2 AetherV terhubung ke slot kartu.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.tertiary
                                 )

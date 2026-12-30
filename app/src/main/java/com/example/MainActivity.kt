@@ -173,6 +173,8 @@ fun AetherVAppRoot(viewModel: AetherVViewModel) {
                         connectedGamepads = connectedGamepads,
                         saveStates = activeSaveStates,
                         downloadedGameSaves = downloadedGameSaves,
+                        memoryCards = memoryCards,
+                        onImportSavePackageToCard = { card, uri -> viewModel.importSavePackageIntoMemoryCard(card, uri) },
                         onImportDownloadedGameSave = { viewModel.importDownloadedGameSave(it) },
                         onDeleteDownloadedGameSave = { viewModel.deleteDownloadedGameSave(it) },
                         onTouchButtonChanged = { btn, pressed ->
