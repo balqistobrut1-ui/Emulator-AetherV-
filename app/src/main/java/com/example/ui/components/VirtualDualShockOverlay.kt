@@ -78,16 +78,16 @@ fun VirtualDualShockOverlay(
                 ShoulderTouchButton(
                     button = Ps2Button.L2,
                     isPressed = Ps2Button.L2 in controllerState.pressedButtons,
-                    alpha = alpha,
-                    scale = scale,
+                    alpha = buttonAlpha(Ps2Button.L2),
+                    scale = buttonScale(Ps2Button.L2),
                     isEditMode = isEditMode,
                     onButtonChanged = onButtonChanged
                 )
                 ShoulderTouchButton(
                     button = Ps2Button.L1,
                     isPressed = Ps2Button.L1 in controllerState.pressedButtons,
-                    alpha = alpha,
-                    scale = scale,
+                    alpha = buttonAlpha(Ps2Button.L1),
+                    scale = buttonScale(Ps2Button.L1),
                     isEditMode = isEditMode,
                     onButtonChanged = onButtonChanged
                 )
@@ -97,16 +97,16 @@ fun VirtualDualShockOverlay(
                 ShoulderTouchButton(
                     button = Ps2Button.R1,
                     isPressed = Ps2Button.R1 in controllerState.pressedButtons,
-                    alpha = alpha,
-                    scale = scale,
+                    alpha = buttonAlpha(Ps2Button.R1),
+                    scale = buttonScale(Ps2Button.R1),
                     isEditMode = isEditMode,
                     onButtonChanged = onButtonChanged
                 )
                 ShoulderTouchButton(
                     button = Ps2Button.R2,
                     isPressed = Ps2Button.R2 in controllerState.pressedButtons,
-                    alpha = alpha,
-                    scale = scale,
+                    alpha = buttonAlpha(Ps2Button.R2),
+                    scale = buttonScale(Ps2Button.R2),
                     isEditMode = isEditMode,
                     onButtonChanged = onButtonChanged
                 )
@@ -240,7 +240,7 @@ fun VirtualDualShockOverlay(
             CenterSystemTouchButton(
                 button = Ps2Button.SELECT,
                 isPressed = Ps2Button.SELECT in controllerState.pressedButtons,
-                alpha = alpha,
+                alpha = buttonAlpha(Ps2Button.SELECT),
                 isEditMode = isEditMode,
                 onButtonChanged = onButtonChanged
             )
@@ -252,7 +252,7 @@ fun VirtualDualShockOverlay(
             CenterSystemTouchButton(
                 button = Ps2Button.START,
                 isPressed = Ps2Button.START in controllerState.pressedButtons,
-                alpha = alpha,
+                alpha = buttonAlpha(Ps2Button.START),
                 isEditMode = isEditMode,
                 onButtonChanged = onButtonChanged
             )
