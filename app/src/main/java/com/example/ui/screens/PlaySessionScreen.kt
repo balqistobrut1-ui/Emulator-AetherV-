@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -78,6 +80,7 @@ import com.example.model.AspectRatioMode
 import com.example.model.BiosEntity
 import com.example.model.CycleSkipMode
 import com.example.model.DeviceHardwareProfile
+import com.example.model.DownloadedGameSaveEntity
 import com.example.model.EmulatorSettings
 import com.example.model.GameEntity
 import com.example.model.GraphicsBackend
@@ -100,7 +103,8 @@ import kotlinx.coroutines.isActive
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
     GRAPHICS("Grafis & Anti-Lag"),
-    STATES("Save State")
+    STATES("Save State"),
+    DOWNLOADS("Save Tamat")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -113,6 +117,9 @@ fun PlaySessionScreen(
     controllerState: ControllerState,
     connectedGamepads: List<ConnectedGamepadInfo>,
     saveStates: List<SaveStateEntity>,
+    downloadedGameSaves: List<DownloadedGameSaveEntity>,
+    onImportDownloadedGameSave: (Uri) -> Unit,
+    onDeleteDownloadedGameSave: (Long) -> Unit,
     onTouchButtonChanged: (Ps2Button, Boolean) -> Unit,
     onTouchStickChanged: (Boolean, Float, Float) -> Unit,
     onSaveState: (slot: Int, backendLabel: String, scale: Float) -> Unit,
@@ -128,6 +135,11 @@ fun PlaySessionScreen(
     var isFastForward by remember { mutableStateOf(false) }
     var forceShowTouch by remember { mutableStateOf(false) }
     var toastFeedback by remember { mutableStateOf<String?>(null) }
+    val saveFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportDownloadedGameSave(uri)
+    }
 
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
@@ -797,6 +809,65 @@ fun PlaySessionScreen(
                                     subtitle = "Tampilkan FPS, renderer, dan thermal guard di layar",
                                     checked = settings.showPerformanceHud
                                 ) { onUpdateSettings { s -> s.copy(showPerformanceHud = it) } }
+                            }
+
+                            PauseTab.DOWNLOADS -> {
+                                Text("Save Data Tamat", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Impor file save hasil download. AetherV akan membaca ekstensi, signature, ukuran, hash, dan serial game jika tersedia.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = { saveFilePicker.launch(arrayOf("*/*")) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Import File Save")
+                                }
+                                val gameSaves = downloadedGameSaves.filter {
+                                    (it.gameId != null && it.gameId == game.id) ||
+                                        (it.gameSerial.isNotBlank() && it.gameSerial.equals(game.serial, ignoreCase = true))
+                                }
+                                if (gameSaves.isEmpty()) {
+                                    Text("Belum ada save tamat untuk game ini.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    gameSaves.forEach { save ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(save.displayName, style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        "${save.originalFileName} • ${save.detectedFormat} • ${save.sizeBytes / 1024} KB",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        save.compatibilityNote,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                IconButton(onClick = { onDeleteDownloadedGameSave(save.id) }) {
+                                                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Hapus save")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "Penerapan langsung ke game menunggu backend PS2 yang mendukung akses save. File asli tetap dipertahankan dan belum akan menimpa data game.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
                             }
 
                             PauseTab.STATES -> {
