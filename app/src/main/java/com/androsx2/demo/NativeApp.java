@@ -27,6 +27,7 @@ public final class NativeApp {
             contextReference = new WeakReference<>(appContext);
             File dataDirectory = appContext.getFilesDir();
             initialize(dataDirectory.getAbsolutePath(), Build.VERSION.SDK_INT);
+            SDLControllerManager.initialize();
             initialized = true;
             return true;
         } catch (Throwable error) {
