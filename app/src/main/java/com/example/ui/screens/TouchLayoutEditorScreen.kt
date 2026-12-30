@@ -41,7 +41,7 @@ fun TouchLayoutEditorScreen(settings: EmulatorSettings, onUpdateSettings: ((Emul
                 Text("Transparansi • ${(selectedOpacity * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 Slider(selectedOpacity.coerceIn(0.1f, 1f), onValueChange = { value -> onUpdateSettings { s -> s.copy(touchButtonOpacity = s.touchButtonOpacity + selected.associate { it.name to value }) } }, valueRange = 0.1f..1f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onResetLayout) { Text("Reset posisi grup") }
+                    OutlinedButton(onClick = onResetLayout) { Text("Reset seluruh layout") }
                     Button(onClick = onClose, modifier = Modifier.testTag("close_touch_editor_button")) { Text("Selesai & Simpan") }
                 }
             }
