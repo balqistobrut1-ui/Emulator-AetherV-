@@ -269,29 +269,55 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 SafStorageHelper.takePersistableReadPermission(getApplication(), uri)
             }
-            val inspected = DownloadedSaveInspector.inspect(getApplication(), uri)
-            if (inspected == null) {
+            val context = getApplication<Application>()
+            val firstInspection = DownloadedSaveInspector.inspect(context, uri)
+            if (firstInspection == null) {
                 _statusBannerMessage.value = "File save tidak bisa dibaca atau kosong."
                 return@launch
             }
-            if (repository.findDownloadedGameSaveByHash(inspected.sha256) != null) {
-                _statusBannerMessage.value = "File save ini sudah ada di katalog."
+
+            val candidateUris = if (firstInspection.detectedFormat.startsWith("ZIP", ignoreCase = true)) {
+                runCatching { DownloadedSaveArchiveImporter.extractZip(context, uri) }
+                    .getOrElse {
+                        _statusBannerMessage.value = "ZIP gagal diekstrak: ${it.message ?: "arsip rusak"}"
+                        return@launch
+                    }
+            } else {
+                listOf(uri)
+            }
+            if (candidateUris.isEmpty()) {
+                _statusBannerMessage.value = "Arsip tidak berisi file save yang didukung."
                 return@launch
             }
-            val matchedGame = games.value.firstOrNull {
-                inspected.gameSerial.isNotBlank() && it.serial.equals(inspected.gameSerial, ignoreCase = true)
-            } ?: _activeGame.value?.takeIf { inspected.gameSerial.isBlank() }
-            val save = inspected.copy(
-                gameId = matchedGame?.id,
-                gameSerial = inspected.gameSerial.ifBlank { matchedGame?.serial.orEmpty() },
-                compatibilityNote = if (matchedGame != null && inspected.gameSerial.isBlank()) {
-                    "Serial tidak ada; diasosiasikan ke game yang sedang dibuka: ${matchedGame.title}. Format belum diterapkan ke core."
-                } else if (matchedGame != null) {
-                    "Serial cocok dengan ${matchedGame.title}. Format belum diterapkan ke core."
-                } else inspected.compatibilityNote
-            )
-            repository.addDownloadedGameSave(save)
-            _statusBannerMessage.value = "Save diimpor: ${save.displayName} (${save.detectedFormat})"
+
+            var imported = 0
+            var duplicates = 0
+            candidateUris.forEach { candidateUri ->
+                val inspected = DownloadedSaveInspector.inspect(context, candidateUri) ?: return@forEach
+                if (repository.findDownloadedGameSaveByHash(inspected.sha256) != null) {
+                    duplicates++
+                    return@forEach
+                }
+                val matchedGame = games.value.firstOrNull {
+                    inspected.gameSerial.isNotBlank() && it.serial.equals(inspected.gameSerial, ignoreCase = true)
+                } ?: _activeGame.value?.takeIf { inspected.gameSerial.isBlank() }
+                val save = inspected.copy(
+                    gameId = matchedGame?.id,
+                    gameSerial = inspected.gameSerial.ifBlank { matchedGame?.serial.orEmpty() },
+                    compatibilityNote = if (matchedGame != null && inspected.gameSerial.isBlank()) {
+                        "Serial tidak ada; diasosiasikan ke game yang sedang dibuka: ${matchedGame.title}. Format belum diterapkan ke core."
+                    } else if (matchedGame != null) {
+                        "Serial cocok dengan ${matchedGame.title}. Format belum diterapkan ke core."
+                    } else inspected.compatibilityNote
+                )
+                repository.addDownloadedGameSave(save)
+                imported++
+            }
+            _statusBannerMessage.value = when {
+                imported > 0 -> "Berhasil impor $imported file save" + if (duplicates > 0) " • $duplicates duplikat dilewati" else ""
+                duplicates > 0 -> "Semua file save sudah ada di katalog."
+                else -> "Tidak ada file save valid yang ditemukan."
+            }
         }
     }
 
