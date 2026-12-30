@@ -78,6 +78,9 @@ interface DownloadedGameSaveDao {
     @Query("SELECT * FROM downloaded_game_saves WHERE gameSerial = :serial ORDER BY importedAtMillis DESC")
     fun observeForGame(serial: String): Flow<List<DownloadedGameSaveEntity>>
 
+    @Query("SELECT * FROM downloaded_game_saves WHERE sha256 = :sha256 LIMIT 1")
+    suspend fun findBySha256(sha256: String): DownloadedGameSaveEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(save: DownloadedGameSaveEntity): Long
 
