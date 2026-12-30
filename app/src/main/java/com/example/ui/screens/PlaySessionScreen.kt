@@ -912,10 +912,11 @@ fun PlaySessionScreen(
                                                     coroutineScope.launch {
                                                         runCatching {
                                                             PnachCheatFileManager.setPatchEnabled(
-                                                                context, game.serial, index, enabled
+                                                                context, game.serial, discInfo?.elfCrc.orEmpty(), index, enabled
                                                             )
                                                         }.onSuccess {
                                                             storedCheat = it
+                                                            if (nativeBooted) Ps2NativeBridge.nativeReloadPatches()
                                                             cheatError = null
                                                         }.onFailure {
                                                             cheatError = it.message ?: "Perubahan patch gagal disimpan."
