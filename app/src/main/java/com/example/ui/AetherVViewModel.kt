@@ -266,10 +266,16 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
 
     fun importDownloadedGameSave(uri: Uri) {
         viewModelScope.launch {
-            SafStorageHelper.takePersistableReadPermission(getApplication(), uri)
+            runCatching {
+                SafStorageHelper.takePersistableReadPermission(getApplication(), uri)
+            }
             val inspected = DownloadedSaveInspector.inspect(getApplication(), uri)
             if (inspected == null) {
-                _statusBannerMessage.value = "File save tidak bisa dibaca."
+                _statusBannerMessage.value = "File save tidak bisa dibaca atau kosong."
+                return@launch
+            }
+            if (repository.findDownloadedGameSaveByHash(inspected.sha256) != null) {
+                _statusBannerMessage.value = "File save ini sudah ada di katalog."
                 return@launch
             }
             val matchedGame = games.value.firstOrNull {
