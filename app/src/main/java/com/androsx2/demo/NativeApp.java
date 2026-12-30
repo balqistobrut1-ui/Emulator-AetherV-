@@ -36,6 +36,10 @@ public final class NativeApp {
         }
     }
 
+    public static boolean isInitialized() {
+        return initialized;
+    }
+
     public static Context getContext() {
         return contextReference != null ? contextReference.get() : null;
     }
