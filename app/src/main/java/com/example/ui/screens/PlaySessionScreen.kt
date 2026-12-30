@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -77,6 +78,8 @@ import com.example.hardware.Ps2Button
 import com.example.hardware.Ps2DiscInfo
 import com.example.hardware.Ps2DiscReader
 import com.example.hardware.Ps2NativeBridge
+import com.example.hardware.PnachCheatParser
+import com.example.data.PnachCheatFileManager
 import com.example.model.AspectRatioMode
 import com.example.model.BiosEntity
 import com.example.model.CycleSkipMode
@@ -101,12 +104,14 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 private enum class PauseTab(val title: String) {
     CONTROLS("Tombol & Touch"),
     GRAPHICS("Grafis & Anti-Lag"),
     STATES("Save State"),
-    DOWNLOADS("Save Tamat")
+    DOWNLOADS("Save Tamat"),
+    CHEATS("Cheat / CodeBreaker")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -139,6 +144,27 @@ fun PlaySessionScreen(
     var isFastForward by remember { mutableStateOf(false) }
     var forceShowTouch by remember { mutableStateOf(false) }
     var toastFeedback by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    var storedCheat by remember(game.id) { mutableStateOf<PnachCheatFileManager.StoredCheatFile?>(null) }
+    var cheatError by remember(game.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(game.id, game.serial) {
+        storedCheat = runCatching { PnachCheatFileManager.load(context, game.serial) }.getOrNull()
+    }
+    val cheatFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                runCatching { PnachCheatFileManager.import(context, game.serial, uri) }
+                    .onSuccess {
+                        storedCheat = it
+                        cheatError = null
+                        toastFeedback = "File cheat " + it.fileName + " berhasil divalidasi."
+                    }
+                    .onFailure { cheatError = it.message ?: "File cheat gagal dibaca." }
+            }
+        }
+    }
     val saveFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -822,6 +848,35 @@ fun PlaySessionScreen(
                                 ) { onUpdateSettings { s -> s.copy(showPerformanceHud = it) } }
                             }
 
+                            PauseTab.CHEATS -> {
+                                Text("Cheat / CodeBreaker", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Impor file PCSX2 .pnach untuk game ini. AetherV memvalidasi dan menyimpan daftar patch per serial game.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = { cheatFilePicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Impor File Cheat (.pnach)") }
+                                cheatError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                storedCheat?.let { cheat ->
+                                    Text(cheat.fileName + " • " + cheat.parsed.patches.size + " patch", style = MaterialTheme.typography.titleSmall)
+                                    cheat.parsed.gameTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    cheat.parsed.patches.forEachIndexed { index, patch ->
+                                        Text(
+                                            (index + 1).toString() + ". " + (if (patch.enabled) "AKTIF" else "NONAKTIF") + " • " + patch.cpu + " • 0x" + patch.address.toString(16).uppercase() + " • " + patch.format + " • 0x" + patch.value.toString(16).uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (patch.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } ?: Text("Belum ada file cheat untuk " + game.serial + ".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "File sudah dapat diimpor, divalidasi, dan disimpan. Eksekusi patch saat game berjalan masih menunggu integrasi core PCSX2.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
                             PauseTab.DOWNLOADS -> {
                                 Text("Save Data Tamat", style = MaterialTheme.typography.titleMedium)
                                 Text(
