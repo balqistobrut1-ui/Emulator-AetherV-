@@ -75,7 +75,7 @@ class MemoryCardSaveImportTest(unittest.TestCase):
     def test_format_creates_valid_8mb_card_image(self):
         formatted_path = os.path.join(self.temp_dir.name, "formatted.ps2")
         size = ps2_save_import.format_memory_card(formatted_path)
-        self.assertEqual(size, 8 * 1024 * 1024)
+        self.assertEqual(size, 16_384 * 528)  # 512 data + 16 ECC bytes per page
         with open(formatted_path, "r+b") as card_file:
             card = ps2mc.ps2mc(card_file)
             try:
