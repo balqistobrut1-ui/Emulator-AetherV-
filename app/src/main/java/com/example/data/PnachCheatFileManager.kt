@@ -17,7 +17,7 @@ object PnachCheatFileManager {
         val parsed: PnachCheatParser.CheatFile
     )
 
-    suspend fun import(
+    suspend fun importFile(
         context: Context,
         gameSerial: String,
         source: Uri
@@ -46,15 +46,19 @@ object PnachCheatFileManager {
         }
         val target = File(directory, "$safeSerial.pnach")
         val staged = File(directory, "$safeSerial.pnach.tmp")
+        val backup = File(directory, "$safeSerial.pnach.bak")
         staged.writeText(text, Charsets.UTF_8)
-        if (target.exists() && !target.delete()) {
+        if (backup.exists()) backup.delete()
+        if (target.exists() && !target.renameTo(backup)) {
             staged.delete()
-            error("File cheat lama gagal diganti.")
+            error("Backup file cheat lama gagal dibuat.")
         }
         if (!staged.renameTo(target)) {
             staged.delete()
-            error("File cheat baru gagal disimpan.")
+            if (backup.exists()) backup.renameTo(target)
+            error("File cheat baru gagal disimpan; file lama dipulihkan.")
         }
+        backup.delete()
         StoredCheatFile(target.name, target.absolutePath, parsed)
     }
 
