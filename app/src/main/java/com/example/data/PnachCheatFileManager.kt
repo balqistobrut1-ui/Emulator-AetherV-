@@ -81,7 +81,7 @@ object PnachCheatFileManager {
         val newParsed = PnachCheatParser.parse(updatedText)
         val staged = File(directory, "$safeSerial.pnach.tmp")
         val backup = File(directory, "$safeSerial.pnach.bak")
-        staged.writeText(newText, Charsets.UTF_8)
+        staged.writeText(updatedText, Charsets.UTF_8)
         if (backup.exists()) backup.delete()
         if (!target.renameTo(backup)) {
             staged.delete()
