@@ -13,7 +13,7 @@ import java.io.FileOutputStream
  */
 object MemoryCardImageManager {
     private const val MAX_CARD_BYTES = 70L * 1024L * 1024L
-    private const val MAGIC = "Sony PS2 Memory Card Format"
+    private const val MAGIC = "Sony PS2 Memory Card Format "
 
     data class ImportResult(
         val card: MemoryCardEntity,
