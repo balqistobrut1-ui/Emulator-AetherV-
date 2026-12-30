@@ -65,7 +65,7 @@ jobs:
           Base: PCSX2 v1.7.2310
           ABI: arm64-v8a
           License: LGPL-3.0; see upstream repository and bundled third-party notices.
-          These libraries are not yet wired into AetherV's JNI adapter.
+          AetherV now includes the matching NativeApp Java JNI contract and runtime adapter. Copy both libraries into app/src/main/jniLibs/arm64-v8a, then verify on an ARM64 device.
           EOF
 
       - name: Upload PCSX2 core libraries
