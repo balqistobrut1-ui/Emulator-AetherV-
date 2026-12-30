@@ -60,6 +60,9 @@ fun VirtualDualShockOverlay(
 ) {
     val alpha = settings.touchOpacity.coerceIn(0.2f, 1f)
     val scale = settings.touchScale.coerceIn(0.75f, 1.35f)
+    fun buttonScale(button: Ps2Button) = (scale * (settings.touchButtonScale[button.name] ?: 1f)).coerceIn(0.5f, 2f)
+    fun buttonAlpha(button: Ps2Button) = (alpha * (settings.touchButtonOpacity[button.name] ?: 1f)).coerceIn(0.1f, 1f)
+    fun buttonOffset(button: Ps2Button) = IntOffset((settings.touchButtonOffsetX[button.name] ?: 0f).roundToInt(), (settings.touchButtonOffsetY[button.name] ?: 0f).roundToInt())
 
     Box(modifier = modifier.fillMaxSize()) {
         // Top Shoulder Triggers: L2 / L1 on Left, R1 / R2 on Right
@@ -130,6 +133,9 @@ fun VirtualDualShockOverlay(
                 pressed = controllerState.pressedButtons,
                 alpha = alpha,
                 scale = scale,
+                buttonScale = ::buttonScale,
+                buttonAlpha = ::buttonAlpha,
+                buttonOffset = ::buttonOffset,
                 isEditMode = isEditMode,
                 onButtonChanged = onButtonChanged
             )
@@ -253,6 +259,9 @@ private fun DpadCluster(
     pressed: Set<Ps2Button>,
     alpha: Float,
     scale: Float,
+    buttonScale: (Ps2Button) -> Float,
+    buttonAlpha: (Ps2Button) -> Float,
+    buttonOffset: (Ps2Button) -> IntOffset,
     isEditMode: Boolean,
     onButtonChanged: (Ps2Button, Boolean) -> Unit
 ) {
@@ -265,9 +274,9 @@ private fun DpadCluster(
             button = Ps2Button.UP,
             isPressed = Ps2Button.UP in pressed,
             accent = Color.White,
-            alpha = alpha,
+            alpha = buttonAlpha(Ps2Button.UP),
             isEditMode = isEditMode,
-            modifier = Modifier.size(btnSize),
+            modifier = Modifier.size((40 * buttonScale(Ps2Button.UP)).dp).offset { buttonOffset(Ps2Button.UP) },
             onButtonChanged = onButtonChanged
         )
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -275,18 +284,18 @@ private fun DpadCluster(
                 button = Ps2Button.LEFT,
                 isPressed = Ps2Button.LEFT in pressed,
                 accent = Color.White,
-                alpha = alpha,
+                alpha = buttonAlpha(Ps2Button.LEFT),
                 isEditMode = isEditMode,
-                modifier = Modifier.size(btnSize),
+                modifier = Modifier.size((40 * buttonScale(Ps2Button.LEFT)).dp).offset { buttonOffset(Ps2Button.LEFT) },
                 onButtonChanged = onButtonChanged
             )
             VectorTouchPadButton(
                 button = Ps2Button.RIGHT,
                 isPressed = Ps2Button.RIGHT in pressed,
                 accent = Color.White,
-                alpha = alpha,
+                alpha = buttonAlpha(Ps2Button.RIGHT),
                 isEditMode = isEditMode,
-                modifier = Modifier.size(btnSize),
+                modifier = Modifier.size((40 * buttonScale(Ps2Button.RIGHT)).dp).offset { buttonOffset(Ps2Button.RIGHT) },
                 onButtonChanged = onButtonChanged
             )
         }
@@ -294,9 +303,9 @@ private fun DpadCluster(
             button = Ps2Button.DOWN,
             isPressed = Ps2Button.DOWN in pressed,
             accent = Color.White,
-            alpha = alpha,
+            alpha = buttonAlpha(Ps2Button.DOWN),
             isEditMode = isEditMode,
-            modifier = Modifier.size(btnSize),
+            modifier = Modifier.size((40 * buttonScale(Ps2Button.DOWN)).dp).offset { buttonOffset(Ps2Button.DOWN) },
             onButtonChanged = onButtonChanged
         )
     }
@@ -319,9 +328,9 @@ private fun FaceButtonsCluster(
             button = Ps2Button.TRIANGLE,
             isPressed = Ps2Button.TRIANGLE in pressed,
             accent = Ps2TriangleGreen,
-            alpha = alpha,
+            alpha = buttonAlpha(Ps2Button.TRIANGLE),
             isEditMode = isEditMode,
-            modifier = Modifier.size(btnSize),
+            modifier = Modifier.size((42 * buttonScale(Ps2Button.TRIANGLE)).dp).offset { buttonOffset(Ps2Button.TRIANGLE) },
             onButtonChanged = onButtonChanged
         )
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -329,18 +338,18 @@ private fun FaceButtonsCluster(
                 button = Ps2Button.SQUARE,
                 isPressed = Ps2Button.SQUARE in pressed,
                 accent = Ps2SquarePink,
-                alpha = alpha,
+                alpha = buttonAlpha(Ps2Button.SQUARE),
                 isEditMode = isEditMode,
-                modifier = Modifier.size(btnSize),
+                modifier = Modifier.size((42 * buttonScale(Ps2Button.SQUARE)).dp).offset { buttonOffset(Ps2Button.SQUARE) },
                 onButtonChanged = onButtonChanged
             )
             VectorTouchPadButton(
                 button = Ps2Button.CIRCLE,
                 isPressed = Ps2Button.CIRCLE in pressed,
                 accent = Ps2CircleRed,
-                alpha = alpha,
+                alpha = buttonAlpha(Ps2Button.CIRCLE),
                 isEditMode = isEditMode,
-                modifier = Modifier.size(btnSize),
+                modifier = Modifier.size((42 * buttonScale(Ps2Button.CIRCLE)).dp).offset { buttonOffset(Ps2Button.CIRCLE) },
                 onButtonChanged = onButtonChanged
             )
         }
@@ -348,9 +357,9 @@ private fun FaceButtonsCluster(
             button = Ps2Button.CROSS,
             isPressed = Ps2Button.CROSS in pressed,
             accent = Ps2CrossBlue,
-            alpha = alpha,
+            alpha = buttonAlpha(Ps2Button.CROSS),
             isEditMode = isEditMode,
-            modifier = Modifier.size(btnSize),
+            modifier = Modifier.size((42 * buttonScale(Ps2Button.CROSS)).dp).offset { buttonOffset(Ps2Button.CROSS) },
             onButtonChanged = onButtonChanged
         )
     }
