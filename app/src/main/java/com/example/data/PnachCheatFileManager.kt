@@ -66,34 +66,49 @@ object PnachCheatFileManager {
     suspend fun setPatchEnabled(
         context: Context,
         gameSerial: String,
+        elfCrc: String,
         patchIndex: Int,
         enabled: Boolean
     ): StoredCheatFile = withContext(Dispatchers.IO) {
         val safeSerial = gameSerial.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
             .ifBlank { "unknown-game" }
         val directory = File(context.filesDir, "cheats")
-        val target = File(directory, "$safeSerial.pnach")
-        require(target.isFile) { "File cheat game ini belum diimpor." }
-        require(target.length() in 1L..MAX_FILE_BYTES) { "Ukuran file cheat tidak valid." }
+        val source = File(directory, "$safeSerial.pnach")
+        require(source.isFile) { "File cheat game ini belum diimpor." }
+        require(source.length() in 1L..MAX_FILE_BYTES) { "Ukuran file cheat tidak valid." }
 
-        val original = target.readText(Charsets.UTF_8)
+        val original = source.readText(Charsets.UTF_8)
         val updatedText = PnachCheatParser.setPatchEnabled(original, patchIndex, enabled)
         val newParsed = PnachCheatParser.parse(updatedText)
-        val staged = File(directory, "$safeSerial.pnach.tmp")
-        val backup = File(directory, "$safeSerial.pnach.bak")
-        staged.writeText(updatedText, Charsets.UTF_8)
-        if (backup.exists()) backup.delete()
-        if (!target.renameTo(backup)) {
-            staged.delete()
-            error("Backup file cheat gagal dibuat.")
+        val crc = elfCrc.uppercase().takeIf { it.matches(Regex("[0-9A-F]{8}")) }
+        val targets = buildList {
+            add(source)
+            if (crc != null) {
+                add(File(directory, "$crc.pnach"))
+                add(File(directory, "${safeSerial}_$crc.pnach"))
+            }
+        }.distinctBy { it.name }.filter { it == source || it.isFile }
+
+        targets.forEach { target ->
+            val staged = File(directory, target.name + ".tmp")
+            val backup = File(directory, target.name + ".bak")
+            staged.writeText(updatedText, Charsets.UTF_8)
+            if (backup.exists()) backup.delete()
+            if (!target.renameTo(backup)) {
+                staged.delete()
+                error("Backup file cheat ${target.name} gagal dibuat.")
+            }
+            if (!staged.renameTo(target)) {
+                staged.delete()
+                backup.renameTo(target)
+                error("Penyimpanan ${target.name} gagal; file lama dipulihkan.")
+            }
+            backup.delete()
         }
-        if (!staged.renameTo(target)) {
-            staged.delete()
-            backup.renameTo(target)
-            error("Penyimpanan perubahan cheat gagal; file lama dipulihkan.")
-        }
-        backup.delete()
-        StoredCheatFile(target.name, target.absolutePath, newParsed)
+
+        val activeFile = crc?.let { File(directory, "${safeSerial}_$it.pnach") }
+            ?.takeIf { it.isFile } ?: source
+        StoredCheatFile(activeFile.name, activeFile.absolutePath, newParsed)
     }
 
     suspend fun load(context: Context, gameSerial: String): StoredCheatFile? =
