@@ -24,11 +24,11 @@ object PnachCheatParser {
     )
 
     private val patchPattern = Regex(
-        """^patch\\s*=\\s*([0-3])\\s*,\\s*(EE|IOP)\\s*,\\s*([0-9A-Fa-f]{1,8})\\s*,\\s*(byte|short|word|double|extended|beshort|beword|bedouble|bytes|ledouble|leshort|leword)\\s*,\\s*([0-9A-Fa-f]+)\\s*$""",
+        """^patch\s*=\s*([0-3])\s*,\s*(EE|IOP)\s*,\s*([0-9A-Fa-f]{1,8})\s*,\s*(byte|short|word|double|extended|beshort|beword|bedouble|bytes|ledouble|leshort|leword)\s*,\s*([0-9A-Fa-f]+)\s*$""",
         RegexOption.IGNORE_CASE
     )
     private val disabledPatchPattern = Regex(
-        """^//\\s*AETHERV_DISABLED:\\s*(d?patch\\s*=.*)$""",
+        """^//\s*AETHERV_DISABLED:\s*(d?patch\s*=.*)$""",
         RegexOption.IGNORE_CASE
     )
 
