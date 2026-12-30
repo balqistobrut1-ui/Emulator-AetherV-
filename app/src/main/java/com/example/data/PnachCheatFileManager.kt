@@ -67,7 +67,7 @@ object PnachCheatFileManager {
             val safeSerial = gameSerial.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
                 .ifBlank { "unknown-game" }
             val file = File(File(context.filesDir, "cheats"), "$safeSerial.pnach")
-            if (!file.isFile || file.length() !in 1..MAX_FILE_BYTES) return@withContext null
+            if (!file.isFile || file.length() !in 1L..MAX_FILE_BYTES) return@withContext null
             val text = file.readText(Charsets.UTF_8)
             StoredCheatFile(file.name, file.absolutePath, PnachCheatParser.parse(text))
         }
