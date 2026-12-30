@@ -83,6 +83,7 @@ object Ps2NativeBridge {
                 }
             )
             NativeApp.setEnableFastBoot(true)
+            NativeApp.setEnablePatches(true)
             NativeApp.resetKeyStatus()
             previousButtonMask = 0
             true
