@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * has passed the filesystem check; a timestamped backup is kept beside it.
  */
 object MemoryCardSaveImporter {
-    private val supportedFormats = setOf("psu", "max", "cbs", "sps", "psv")
+    private val supportedFormats = setOf("psu", "max", "cbs", "sps", "xps", "psv")
     private const val MAX_SAVE_BYTES = 128L * 1024L * 1024L
 
     data class ImportResult(
@@ -47,7 +47,7 @@ object MemoryCardSaveImporter {
         } ?: source.lastPathSegment?.substringAfterLast('/') ?: "save-package"
         val extension = sourceName.substringAfterLast('.', "").lowercase()
         require(extension in supportedFormats) {
-            "Format .$extension belum didukung untuk impor langsung. Gunakan PSU, MAX, CBS, SPS, atau PSV."
+            "Format .$extension belum didukung untuk impor langsung. Gunakan PSU, MAX, CBS, SPS/XPS, atau PSV."
         }
 
         val workDir = File(context.cacheDir, "ps2_save_import").apply { mkdirs() }

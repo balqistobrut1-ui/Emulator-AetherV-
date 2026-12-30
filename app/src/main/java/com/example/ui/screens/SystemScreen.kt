@@ -240,7 +240,7 @@ fun SystemScreen(
                     )
 
                     Text(
-                        "Paket yang didukung: .PSU, .MAX, .CBS, .SPS, .PSV. File .XPS belum didukung oleh parser ini.",
+                        "Paket yang didukung: .PSU, .MAX, .CBS, .SPS, .PSV. File .XPS juga didukung.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
