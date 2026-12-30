@@ -22,7 +22,7 @@ object PnachCheatParser {
     )
 
     private val patchPattern = Regex(
-        """^patch\\s*=\\s*([01])\\s*,\\s*(EE|IOP)\\s*,\\s*([0-9A-Fa-f]{1,8})\\s*,\\s*(word|short|byte|extended)\\s*,\\s*([0-9A-Fa-f]{1,8})\\s*$""",
+        """^patch\s*=\s*([01])\s*,\s*(EE|IOP)\s*,\s*([0-9A-Fa-f]{1,8})\s*,\s*(word|short|byte|extended)\s*,\s*([0-9A-Fa-f]{1,8})\s*$""",
         RegexOption.IGNORE_CASE
     )
 
