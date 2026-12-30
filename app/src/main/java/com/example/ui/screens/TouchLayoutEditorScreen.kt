@@ -35,7 +35,7 @@ fun TouchLayoutEditorScreen(settings: EmulatorSettings, onUpdateSettings: ((Emul
                 Text("Editor Kontroler Touch", style = MaterialTheme.typography.titleMedium, color = Color.White)
                 Text("Pilih satu tombol atau preset kelompok. Atur ukuran dan transparansi tombol terpilih, lalu geser tombol di layar untuk posisinya.", color = Color(0xFFCBD5E1), style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { editGroups.forEach { (label, buttons) -> FilterChip(selected == buttons.toSet(), onClick = { selected = buttons.toSet() }, label = { Text(label) }) } }
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { Ps2Button.values().forEach { button -> FilterChip(button in selected, onClick = { selected = if (button in selected) selected - button else selected + button }, label = { Text(button.name.take(3)) }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { Ps2Button.values().forEach { button -> FilterChip(button in selected, onClick = { selected = if (button in selected) { if (selected.size > 1) selected - button else selected } else selected + button }, label = { Text(button.name.take(3)) }) } }
                 Text("Ukuran • $selectedLabel", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 Slider(selectedScale.coerceIn(0.5f, 2f), onValueChange = { value -> onUpdateSettings { s -> s.copy(touchButtonScale = s.touchButtonScale + selected.associate { it.name to value }) } }, valueRange = 0.5f..2f)
                 Text("Transparansi • ${(selectedOpacity * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelMedium)
