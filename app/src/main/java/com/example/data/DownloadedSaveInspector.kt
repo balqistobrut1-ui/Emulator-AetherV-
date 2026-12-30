@@ -35,7 +35,7 @@ object DownloadedSaveInspector {
                             name to size
                         }
                     }
-                }.getOrNull() ?: ("unknown_save" to -1L)
+                }.getOrNull() ?: ((uri.lastPathSegment ?: "unknown_save") to -1L)
 
                 val digest = MessageDigest.getInstance("SHA-256")
                 val header = ByteArray(64 * 1024)
