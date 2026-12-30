@@ -283,7 +283,7 @@ private fun DpadCluster(
                 alpha = buttonAlpha(Ps2Button.RIGHT),
                 isEditMode = isEditMode,
                 modifier = Modifier.size((40 * buttonScale(Ps2Button.RIGHT)).dp).offset { buttonOffset(Ps2Button.RIGHT) },
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
                 onDragButton = onDragButton
             )
         }
@@ -294,7 +294,7 @@ private fun DpadCluster(
             alpha = buttonAlpha(Ps2Button.DOWN),
             isEditMode = isEditMode,
             modifier = Modifier.size((40 * buttonScale(Ps2Button.DOWN)).dp).offset { buttonOffset(Ps2Button.DOWN) },
-            onButtonChanged = onButtonChanged
+            onButtonChanged = onButtonChanged,
             onDragButton = onDragButton
         )
     }
@@ -324,7 +324,7 @@ private fun FaceButtonsCluster(
             alpha = buttonAlpha(Ps2Button.TRIANGLE),
             isEditMode = isEditMode,
             modifier = Modifier.size((42 * buttonScale(Ps2Button.TRIANGLE)).dp).offset { buttonOffset(Ps2Button.TRIANGLE) },
-            onButtonChanged = onButtonChanged
+            onButtonChanged = onButtonChanged,
             onDragButton = onDragButton
         )
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -335,7 +335,7 @@ private fun FaceButtonsCluster(
                 alpha = buttonAlpha(Ps2Button.SQUARE),
                 isEditMode = isEditMode,
                 modifier = Modifier.size((42 * buttonScale(Ps2Button.SQUARE)).dp).offset { buttonOffset(Ps2Button.SQUARE) },
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
                 onDragButton = onDragButton
             )
             VectorTouchPadButton(
@@ -345,7 +345,7 @@ private fun FaceButtonsCluster(
                 alpha = buttonAlpha(Ps2Button.CIRCLE),
                 isEditMode = isEditMode,
                 modifier = Modifier.size((42 * buttonScale(Ps2Button.CIRCLE)).dp).offset { buttonOffset(Ps2Button.CIRCLE) },
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
                 onDragButton = onDragButton
             )
         }
@@ -356,7 +356,7 @@ private fun FaceButtonsCluster(
             alpha = buttonAlpha(Ps2Button.CROSS),
             isEditMode = isEditMode,
             modifier = Modifier.size((42 * buttonScale(Ps2Button.CROSS)).dp).offset { buttonOffset(Ps2Button.CROSS) },
-            onButtonChanged = onButtonChanged
+            onButtonChanged = onButtonChanged,
             onDragButton = onDragButton
         )
     }
