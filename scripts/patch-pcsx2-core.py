@@ -50,9 +50,17 @@ def patch_pnach_startup(source: Path) -> None:
 
             VMState _vmState = VMState::Running;
 """
+    run_vm_anchor = "Java_com_androsx2_demo_NativeApp_runVMThread"
+    if run_vm_anchor not in text:
+        raise SystemExit("NativeApp.runVMThread implementation not found")
+    run_vm_start = text.index(run_vm_anchor)
+    state_position = text.find("VMState _vmState = VMState::Running;", run_vm_start)
+    if state_position < 0:
+        raise SystemExit("PCXS2 VM running-state marker not found")
+    boot_block = text[run_vm_start:state_position]
+    if "VMManager::ReloadPatches(true);" in boot_block:
+        raise SystemExit("PNACH reload already exists in runVMThread; review before continuing")
     if needle not in text:
-        if "VMManager::ReloadPatches(true);" in text:
-            raise SystemExit("PNACH reload already appears in native-lib.cpp; review the source before continuing")
         raise SystemExit("Expected PCSX2 VM boot block not found in native-lib.cpp")
     source.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
 
