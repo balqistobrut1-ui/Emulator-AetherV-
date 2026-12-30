@@ -203,6 +203,10 @@ object Ps2NativeBridge {
         // Analog axes are kept in the AetherV controller state until the core exposes axis events.
     }
 
+    fun nativeReloadPatches() {
+        if (isNativeCoreLoaded) runCatching { NativeApp.reloadPatches() }
+    }
+
     fun nativeStepFrame(fastForwardMultiplier: Int): Float {
         if (!isNativeCoreLoaded) return 0f
         return runCatching { NativeApp.getFPS() }.getOrDefault(0f)
