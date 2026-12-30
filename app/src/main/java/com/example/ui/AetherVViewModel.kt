@@ -388,8 +388,17 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
 
     fun formatMemoryCard(card: MemoryCardEntity) {
         viewModelScope.launch {
-            repository.formatMemoryCard(card)
-            _statusBannerMessage.value = "Memory Card Slot ${card.slotNumber} berhasil diformat (8 MB)"
+            val result = runCatching {
+                MemoryCardSaveImporter.formatCard(getApplication(), card)
+            }
+            result.onSuccess { formatted ->
+                repository.updateMemoryCardImage(formatted)
+                _statusBannerMessage.value =
+                    "Memory Card Slot ${card.slotNumber} berhasil diformat menjadi image PS2 8 MB."
+            }.onFailure { error ->
+                _statusBannerMessage.value =
+                    "Format memory card gagal: ${error.message ?: "kesalahan tidak diketahui"}"
+            }
         }
     }
 
