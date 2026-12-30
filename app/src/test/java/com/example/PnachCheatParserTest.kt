@@ -33,11 +33,11 @@ class PnachCheatParserTest {
         val parsed = PnachCheatParser.parse(
             """
             gametitle=Modern PNACH
-            [Cheats\\Infinite Health]
+            [Cheats\Infinite Health]
             description=Never lose health
             author=AetherV
             patch=1,EE,00100000,bytes,48656C6C6F20576F726C642100
-            [Cheats\\Large Value]
+            [Cheats\Large Value]
             patch=2,IOP,00100008,bedouble,FFFFFFFFFFFFFFFF
             """.trimIndent()
         )
