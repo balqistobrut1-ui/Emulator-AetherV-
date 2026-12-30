@@ -26,6 +26,28 @@ object PnachCheatParser {
         RegexOption.IGNORE_CASE
     )
 
+
+    fun setPatchEnabled(text: String, patchIndex: Int, enabled: Boolean): String {
+        val parsed = parse(text)
+        require(patchIndex in parsed.patches.indices) { "Indeks patch tidak valid." }
+        val sourceLine = parsed.patches[patchIndex].sourceLine - 1
+        val lines = text.split("\\n").toMutableList()
+        val originalLine = lines[sourceLine]
+        val updatedLine = Regex(
+            """^(\\s*patch\\s*=\\s*)[01](\\s*,.*)$""",
+            RegexOption.IGNORE_CASE
+        ).replace(originalLine) { match ->
+            match.groupValues[1] + (if (enabled) "1" else "0") + match.groupValues[2]
+        }
+        require(updatedLine != originalLine || parsed.patches[patchIndex].enabled == enabled) {
+            "Baris patch tidak dapat diperbarui."
+        }
+        lines[sourceLine] = updatedLine
+        val updatedText = lines.joinToString("\\n")
+        parse(updatedText)
+        return updatedText
+    }
+
     fun parse(text: String): CheatFile {
         require(text.isNotBlank()) { "File cheat kosong." }
         var title: String? = null
