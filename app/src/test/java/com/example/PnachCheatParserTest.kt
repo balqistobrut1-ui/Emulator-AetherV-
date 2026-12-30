@@ -54,6 +54,32 @@ class PnachCheatParserTest {
         assertEquals("IOP", parsed.patches.single().cpu)
     }
 
+
+    @Test
+    fun togglesOnlySelectedPatchAndPreservesOtherLines() {
+        val source = """
+            gametitle=Toggle Test
+            patch=1,EE,00100000,word,00000001 // first
+            patch=0,IOP,00100004,byte,0000007F
+        """.trimIndent()
+
+        val updated = PnachCheatParser.setPatchEnabled(source, 0, false)
+        val parsed = PnachCheatParser.parse(updated)
+
+        assertFalse(parsed.patches[0].enabled)
+        assertFalse(parsed.patches[1].enabled)
+        assertTrue(updated.contains("patch=0,EE,00100000,word,00000001 // first"))
+        assertTrue(updated.contains("gametitle=Toggle Test"))
+    }
+
+    @Test
+    fun rejectsPatchToggleOutsideList() {
+        val source = "patch=1,EE,00100000,word,00000001"
+        assertTrue(runCatching {
+            PnachCheatParser.setPatchEnabled(source, 1, false)
+        }.isFailure)
+    }
+
     @Test
     fun acceptsUnsignedDoubleWordValues() {
         val parsed = PnachCheatParser.parse(
