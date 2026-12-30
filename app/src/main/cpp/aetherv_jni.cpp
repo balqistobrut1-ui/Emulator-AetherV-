@@ -48,6 +48,18 @@ Java_com_example_hardware_Ps2NativeBridge_nativeLoadBiosFd(
 }
 
 JNIEXPORT jboolean JNICALL
+Java_com_example_hardware_Ps2NativeBridge_nativeSetMemoryCardImage(
+        JNIEnv* env, jobject, jint slotNumber, jstring imagePath) {
+    const char* path = imagePath != nullptr ? env->GetStringUTFChars(imagePath, nullptr) : nullptr;
+    LOGW("Memory card slot attachment rejected: no PS2 core is linked (slot=%d path=%s)",
+         slotNumber, path != nullptr ? path : "<null>");
+    if (path != nullptr) {
+        env->ReleaseStringUTFChars(imagePath, path);
+    }
+    return JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeBootDiscFd(
         JNIEnv*, jobject, jint discFd, jboolean isChd) {
     g_disc_loaded = false;
