@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Update
 import com.example.model.BiosEntity
 import com.example.model.GameEntity
+import com.example.model.DownloadedGameSaveEntity
 import com.example.model.MemoryCardEntity
 import com.example.model.SaveStateEntity
 import kotlinx.coroutines.flow.Flow
@@ -70,6 +71,21 @@ interface SaveStateDao {
 }
 
 @Dao
+interface DownloadedGameSaveDao {
+    @Query("SELECT * FROM downloaded_game_saves ORDER BY gameSerial ASC, importedAtMillis DESC")
+    fun observeAll(): Flow<List<DownloadedGameSaveEntity>>
+
+    @Query("SELECT * FROM downloaded_game_saves WHERE gameSerial = :serial ORDER BY importedAtMillis DESC")
+    fun observeForGame(serial: String): Flow<List<DownloadedGameSaveEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(save: DownloadedGameSaveEntity): Long
+
+    @Query("DELETE FROM downloaded_game_saves WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
 interface MemoryCardDao {
     @Query("SELECT * FROM memory_cards ORDER BY slotNumber ASC")
     fun observeAllMemoryCards(): Flow<List<MemoryCardEntity>>
@@ -89,9 +105,10 @@ interface MemoryCardDao {
         GameEntity::class,
         BiosEntity::class,
         SaveStateEntity::class,
-        MemoryCardEntity::class
+        MemoryCardEntity::class,
+        DownloadedGameSaveEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AetherVDatabase : RoomDatabase() {
@@ -99,8 +116,15 @@ abstract class AetherVDatabase : RoomDatabase() {
     abstract fun biosDao(): BiosDao
     abstract fun saveStateDao(): SaveStateDao
     abstract fun memoryCardDao(): MemoryCardDao
+    abstract fun downloadedGameSaveDao(): DownloadedGameSaveDao
 
     companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS downloaded_game_saves (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, gameId INTEGER, gameSerial TEXT NOT NULL, displayName TEXT NOT NULL, originalFileName TEXT NOT NULL, uriString TEXT NOT NULL, extension TEXT NOT NULL, detectedFormat TEXT NOT NULL, sizeBytes INTEGER NOT NULL, sha256 TEXT NOT NULL, completionLabel TEXT NOT NULL, importedAtMillis INTEGER NOT NULL, isCompatible INTEGER NOT NULL, compatibilityNote TEXT NOT NULL)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AetherVDatabase? = null
 
@@ -110,7 +134,7 @@ abstract class AetherVDatabase : RoomDatabase() {
                     context.applicationContext,
                     AetherVDatabase::class.java,
                     "aetherv_emulator.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
         }
     }
