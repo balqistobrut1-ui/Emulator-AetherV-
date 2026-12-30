@@ -100,4 +100,41 @@ object MemoryCardSaveImporter {
             saveFile.delete()
         }
     }
+
+    suspend fun formatCard(
+        context: Context,
+        card: MemoryCardEntity
+    ): MemoryCardEntity = withContext(Dispatchers.IO) {
+        val directory = File(context.filesDir, "memory_cards/slot_${card.slotNumber}")
+            .apply { if (!exists() && !mkdirs()) error("Folder memory card gagal dibuat") }
+        val target = File(directory, "Mcd00${card.slotNumber}.ps2")
+        val staged = File(directory, "format.tmp")
+        val backup = File(directory, target.name + ".bak-" + System.currentTimeMillis())
+        try {
+            if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
+            Python.getInstance().getModule("ps2_save_import")
+                .callAttr("format_memory_card", staged.absolutePath)
+            if (target.exists() && !target.renameTo(backup)) {
+                error("Backup memory card lama gagal dibuat.")
+            }
+            if (!staged.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                error("Image memory card baru gagal dipasang.")
+            }
+            card.copy(
+                name = target.name,
+                capacityMb = 8,
+                usedKb = 64,
+                totalKb = 8192,
+                formattedMillis = System.currentTimeMillis(),
+                imagePath = target.absolutePath,
+                imageSizeBytes = target.length(),
+                imageFormat = "PS2 formatted 8 MB"
+            )
+        } catch (error: Throwable) {
+            staged.delete()
+            if (!target.exists() && backup.exists()) backup.renameTo(target)
+            throw error
+        }
+    }
 }
