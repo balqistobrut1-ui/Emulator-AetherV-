@@ -86,7 +86,7 @@ object PnachCheatFileManager {
             """^(\\s*patch\\s*=\\s*)[01](\\s*,.*)$""",
             RegexOption.IGNORE_CASE
         ).replace(line) { match ->
-            match.groupValues[1] + if (enabled) "1" else "0" + match.groupValues[2]
+            match.groupValues[1] + (if (enabled) "1" else "0") + match.groupValues[2]
         }
         require(updated != line || parsed.patches[patchIndex].enabled == enabled) {
             "Baris patch tidak dapat diperbarui."
