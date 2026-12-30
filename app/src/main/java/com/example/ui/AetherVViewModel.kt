@@ -8,6 +8,7 @@ import com.example.data.AetherVDatabase
 import com.example.data.AetherVRepository
 import com.example.data.DownloadedSaveInspector
 import com.example.data.DownloadedSaveArchiveImporter
+import com.example.data.MemoryCardImageManager
 import com.example.data.SafStorageHelper
 import com.example.data.SettingsDataStore
 import com.example.hardware.ControllerInputManager
@@ -29,6 +30,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class MainTab {
     LIBRARY,
@@ -347,6 +350,24 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
     fun deleteBios(bios: BiosEntity) {
         viewModelScope.launch {
             repository.deleteBios(bios.id)
+        }
+    }
+
+    fun importMemoryCardImage(card: MemoryCardEntity, uri: Uri) {
+        viewModelScope.launch {
+            runCatching { SafStorageHelper.takePersistableReadPermission(getApplication(), uri) }
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    MemoryCardImageManager.importImage(getApplication(), uri, card)
+                }
+            }
+            result.onSuccess { imported ->
+                repository.updateMemoryCardImage(imported.card)
+                _statusBannerMessage.value =
+                    "Image kartu ${imported.format} tersimpan (${imported.sizeBytes / (1024 * 1024)} MB). Runtime PS2 belum terhubung, jadi game belum membaca kartu ini."
+            }.onFailure { error ->
+                _statusBannerMessage.value = "Impor memory card gagal: ${error.message ?: "format tidak valid"}"
+            }
         }
     }
 
