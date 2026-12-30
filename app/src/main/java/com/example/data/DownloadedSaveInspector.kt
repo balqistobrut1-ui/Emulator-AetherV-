@@ -61,18 +61,34 @@ object DownloadedSaveInspector {
                     "${it.groupValues[1].uppercase()}-${it.groupValues[2]}${it.groupValues[3]}"
                 } ?: ""
 
+                val isZip = bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte() &&
+                    bytes[2] in setOf(0x03.toByte(), 0x05.toByte(), 0x07.toByte())
+                val isSevenZip = bytes.size >= 6 && bytes.copyOfRange(0, 6).contentEquals(
+                    byteArrayOf(0x37, 0x7a, 0xbc.toByte(), 0xaf.toByte(), 0x27, 0x1c)
+                )
+                val isRar = signature.startsWith("Rar!", ignoreCase = true)
                 val format = when {
+                    isZip -> "ZIP archive (needs extraction)"
+                    isSevenZip -> "7Z archive (needs extraction)"
+                    isRar -> "RAR archive (needs extraction)"
                     bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x53.toByte() &&
                         bytes[2] == 0x55.toByte() && bytes[3] == 0x00.toByte() -> "PSU"
                     signature.contains("SharkPort", ignoreCase = true) -> "SharkPort"
                     signature.contains("CodeBreaker", ignoreCase = true) -> "CodeBreaker"
                     extension in setOf("max", "cbs", "sps", "xps", "psu") -> extension.uppercase() + " (signature not verified)"
+                    extension in setOf("zip", "7z", "rar") -> "Archive (signature not verified)"
                     extension in setOf("bin", "ps2", "mc2", "raw") -> "Raw/unknown binary"
-                    extension in setOf("zip", "7z", "rar") -> "Archive (needs extraction)"
                     else -> "Unknown"
                 }
 
                 val title = name.substringBeforeLast('.').replace('_', ' ').trim().ifBlank { name }
+                val completionLabel = when {
+                    Regex("""100\s*%|100percent|complete|completed|tamat|full\s*clear""", RegexOption.IGNORE_CASE).containsMatchIn(name) ->
+                        "Ditandai tamat dari nama file (belum diverifikasi)"
+                    Regex("""clear|finished|endgame""", RegexOption.IGNORE_CASE).containsMatchIn(name) ->
+                        "Ditandai clear dari nama file (belum diverifikasi)"
+                    else -> "Progress tidak diketahui"
+                }
                 DownloadedGameSaveEntity(
                     gameSerial = serial,
                     displayName = title,
