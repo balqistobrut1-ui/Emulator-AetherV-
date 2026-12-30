@@ -916,8 +916,11 @@ fun PlaySessionScreen(
                                                             )
                                                         }.onSuccess {
                                                             storedCheat = it
-                                                            if (nativeBooted) Ps2NativeBridge.nativeReloadPatches()
-                                                            cheatError = null
+                                                            cheatError = if (nativeBooted && !Ps2NativeBridge.nativeReloadPatches()) {
+                                                                "Cheat tersimpan, tetapi core gagal memuat ulang patch. Perubahan akan dicoba lagi saat game dibuka ulang."
+                                                            } else {
+                                                                null
+                                                            }
                                                         }.onFailure {
                                                             cheatError = it.message ?: "Perubahan patch gagal disimpan."
                                                         }
