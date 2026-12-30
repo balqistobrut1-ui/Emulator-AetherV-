@@ -80,16 +80,20 @@ fun VirtualDualShockOverlay(
                     isPressed = Ps2Button.L2 in controllerState.pressedButtons,
                     alpha = buttonAlpha(Ps2Button.L2),
                     scale = buttonScale(Ps2Button.L2),
+                    offset = buttonOffset(Ps2Button.L2),
                     isEditMode = isEditMode,
-                    onButtonChanged = onButtonChanged
+                    onButtonChanged = onButtonChanged,
+                    onDragButton = onDragButton
                 )
                 ShoulderTouchButton(
                     button = Ps2Button.L1,
                     isPressed = Ps2Button.L1 in controllerState.pressedButtons,
                     alpha = buttonAlpha(Ps2Button.L1),
                     scale = buttonScale(Ps2Button.L1),
+                    offset = buttonOffset(Ps2Button.L1),
                     isEditMode = isEditMode,
-                    onButtonChanged = onButtonChanged
+                    onButtonChanged = onButtonChanged,
+                    onDragButton = onDragButton
                 )
             }
 
@@ -99,16 +103,20 @@ fun VirtualDualShockOverlay(
                     isPressed = Ps2Button.R1 in controllerState.pressedButtons,
                     alpha = buttonAlpha(Ps2Button.R1),
                     scale = buttonScale(Ps2Button.R1),
+                    offset = buttonOffset(Ps2Button.R1),
                     isEditMode = isEditMode,
-                    onButtonChanged = onButtonChanged
+                    onButtonChanged = onButtonChanged,
+                    onDragButton = onDragButton
                 )
                 ShoulderTouchButton(
                     button = Ps2Button.R2,
                     isPressed = Ps2Button.R2 in controllerState.pressedButtons,
                     alpha = buttonAlpha(Ps2Button.R2),
                     scale = buttonScale(Ps2Button.R2),
+                    offset = buttonOffset(Ps2Button.R2),
                     isEditMode = isEditMode,
-                    onButtonChanged = onButtonChanged
+                    onButtonChanged = onButtonChanged,
+                    onDragButton = onDragButton
                 )
             }
         }
@@ -242,8 +250,10 @@ fun VirtualDualShockOverlay(
                 isPressed = Ps2Button.SELECT in controllerState.pressedButtons,
                 alpha = buttonAlpha(Ps2Button.SELECT),
                 scale = buttonScale(Ps2Button.SELECT),
+                offset = buttonOffset(Ps2Button.SELECT),
                 isEditMode = isEditMode,
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
+                onDragButton = onDragButton
             )
             CenterPauseTouchButton(
                 alpha = alpha,
@@ -255,8 +265,10 @@ fun VirtualDualShockOverlay(
                 isPressed = Ps2Button.START in controllerState.pressedButtons,
                 alpha = buttonAlpha(Ps2Button.START),
                 scale = buttonScale(Ps2Button.START),
+                offset = buttonOffset(Ps2Button.START),
                 isEditMode = isEditMode,
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
+                onDragButton = onDragButton
             )
         }
     }
@@ -532,8 +544,10 @@ private fun ShoulderTouchButton(
     isPressed: Boolean,
     alpha: Float,
     scale: Float,
+    offset: IntOffset,
     isEditMode: Boolean,
-    onButtonChanged: (Ps2Button, Boolean) -> Unit
+    onButtonChanged: (Ps2Button, Boolean) -> Unit,
+    onDragButton: ((Ps2Button, Float, Float) -> Unit)? = null
 ) {
     val w = (58 * scale).dp
     val h = (34 * scale).dp
@@ -541,6 +555,7 @@ private fun ShoulderTouchButton(
         modifier = Modifier
             .width(w)
             .height(h)
+            .offset { offset }
             .testTag("touch_btn_${button.name.lowercase()}")
             .then(
                 if (!isEditMode) {
@@ -554,6 +569,8 @@ private fun ShoulderTouchButton(
                             onButtonChanged(button, false)
                         }
                     }
+                } else if (onDragButton != null) {
+                    Modifier.pointerInput(button) { detectDragGestures { change, drag -> change.consume(); onDragButton(button, drag.x, drag.y) } }
                 } else Modifier
             ),
         shape = RoundedCornerShape(10.dp),
@@ -576,11 +593,14 @@ private fun CenterSystemTouchButton(
     isPressed: Boolean,
     alpha: Float,
     scale: Float,
+    offset: IntOffset,
     isEditMode: Boolean,
-    onButtonChanged: (Ps2Button, Boolean) -> Unit
+    onButtonChanged: (Ps2Button, Boolean) -> Unit,
+    onDragButton: ((Ps2Button, Float, Float) -> Unit)? = null
 ) {
     Surface(
         modifier = Modifier
+            .offset { offset }
             .width((68 * scale).dp)
             .height((28 * scale).dp)
             .testTag("touch_btn_${button.name.lowercase()}")
@@ -596,6 +616,8 @@ private fun CenterSystemTouchButton(
                             onButtonChanged(button, false)
                         }
                     }
+                } else if (onDragButton != null) {
+                    Modifier.pointerInput(button) { detectDragGestures { change, drag -> change.consume(); onDragButton(button, drag.x, drag.y) } }
                 } else Modifier
             ),
         shape = RoundedCornerShape(999.dp),
