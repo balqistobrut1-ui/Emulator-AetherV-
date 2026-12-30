@@ -121,6 +121,9 @@ class AetherVRepository(
 
     suspend fun deleteSaveState(id: Long) = saveStateDao.deleteStateById(id)
 
+    suspend fun findDownloadedGameSaveByHash(sha256: String): DownloadedGameSaveEntity? =
+        downloadedSaveDao.findBySha256(sha256)
+
     suspend fun addDownloadedGameSave(save: DownloadedGameSaveEntity): Long = downloadedSaveDao.insert(save)
 
     suspend fun deleteDownloadedGameSave(id: Long) = downloadedSaveDao.deleteById(id)
