@@ -284,6 +284,7 @@ private fun DpadCluster(
                 isEditMode = isEditMode,
                 modifier = Modifier.size((40 * buttonScale(Ps2Button.RIGHT)).dp).offset { buttonOffset(Ps2Button.RIGHT) },
                 onButtonChanged = onButtonChanged
+                onDragButton = onDragButton
             )
         }
         VectorTouchPadButton(
@@ -294,6 +295,7 @@ private fun DpadCluster(
             isEditMode = isEditMode,
             modifier = Modifier.size((40 * buttonScale(Ps2Button.DOWN)).dp).offset { buttonOffset(Ps2Button.DOWN) },
             onButtonChanged = onButtonChanged
+            onDragButton = onDragButton
         )
     }
 }
@@ -323,6 +325,7 @@ private fun FaceButtonsCluster(
             isEditMode = isEditMode,
             modifier = Modifier.size((42 * buttonScale(Ps2Button.TRIANGLE)).dp).offset { buttonOffset(Ps2Button.TRIANGLE) },
             onButtonChanged = onButtonChanged
+            onDragButton = onDragButton
         )
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             VectorTouchPadButton(
@@ -333,6 +336,7 @@ private fun FaceButtonsCluster(
                 isEditMode = isEditMode,
                 modifier = Modifier.size((42 * buttonScale(Ps2Button.SQUARE)).dp).offset { buttonOffset(Ps2Button.SQUARE) },
                 onButtonChanged = onButtonChanged
+                onDragButton = onDragButton
             )
             VectorTouchPadButton(
                 button = Ps2Button.CIRCLE,
@@ -342,6 +346,7 @@ private fun FaceButtonsCluster(
                 isEditMode = isEditMode,
                 modifier = Modifier.size((42 * buttonScale(Ps2Button.CIRCLE)).dp).offset { buttonOffset(Ps2Button.CIRCLE) },
                 onButtonChanged = onButtonChanged
+                onDragButton = onDragButton
             )
         }
         VectorTouchPadButton(
@@ -352,6 +357,7 @@ private fun FaceButtonsCluster(
             isEditMode = isEditMode,
             modifier = Modifier.size((42 * buttonScale(Ps2Button.CROSS)).dp).offset { buttonOffset(Ps2Button.CROSS) },
             onButtonChanged = onButtonChanged
+            onDragButton = onDragButton
         )
     }
 }
