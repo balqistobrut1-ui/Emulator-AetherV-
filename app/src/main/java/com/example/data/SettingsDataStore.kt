@@ -62,6 +62,10 @@ class SettingsDataStore(private val context: Context) {
         val LSTICK_OFFSET_Y = floatPreferencesKey("lstick_offset_y")
         val RSTICK_OFFSET_X = floatPreferencesKey("rstick_offset_x")
         val RSTICK_OFFSET_Y = floatPreferencesKey("rstick_offset_y")
+        val TOUCH_BUTTON_SCALE = stringPreferencesKey("touch_button_scale")
+        val TOUCH_BUTTON_OPACITY = stringPreferencesKey("touch_button_opacity")
+        val TOUCH_BUTTON_OFFSET_X = stringPreferencesKey("touch_button_offset_x")
+        val TOUCH_BUTTON_OFFSET_Y = stringPreferencesKey("touch_button_offset_y")
         val LAST_AUTO_TUNED = longPreferencesKey("last_auto_tuned")
     }
 
@@ -106,6 +110,10 @@ class SettingsDataStore(private val context: Context) {
             leftStickOffsetY = prefs[Keys.LSTICK_OFFSET_Y] ?: 0f,
             rightStickOffsetX = prefs[Keys.RSTICK_OFFSET_X] ?: 0f,
             rightStickOffsetY = prefs[Keys.RSTICK_OFFSET_Y] ?: 0f,
+            touchButtonScale = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_SCALE]),
+            touchButtonOpacity = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_OPACITY]),
+            touchButtonOffsetX = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_OFFSET_X]),
+            touchButtonOffsetY = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_OFFSET_Y]),
             lastAutoTunedAtMillis = prefs[Keys.LAST_AUTO_TUNED] ?: 0L
         )
     }
@@ -147,6 +155,10 @@ class SettingsDataStore(private val context: Context) {
                 leftStickOffsetY = prefs[Keys.LSTICK_OFFSET_Y] ?: 0f,
                 rightStickOffsetX = prefs[Keys.RSTICK_OFFSET_X] ?: 0f,
                 rightStickOffsetY = prefs[Keys.RSTICK_OFFSET_Y] ?: 0f,
+                touchButtonScale = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_SCALE]),
+                touchButtonOpacity = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_OPACITY]),
+                touchButtonOffsetX = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_OFFSET_X]),
+                touchButtonOffsetY = decodeFloatMap(prefs[Keys.TOUCH_BUTTON_OFFSET_Y]),
                 lastAutoTunedAtMillis = prefs[Keys.LAST_AUTO_TUNED] ?: 0L
             )
             val updated = transform(current)
@@ -188,6 +200,10 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.LSTICK_OFFSET_Y] = updated.leftStickOffsetY
             prefs[Keys.RSTICK_OFFSET_X] = updated.rightStickOffsetX
             prefs[Keys.RSTICK_OFFSET_Y] = updated.rightStickOffsetY
+            prefs[Keys.TOUCH_BUTTON_SCALE] = encodeFloatMap(updated.touchButtonScale)
+            prefs[Keys.TOUCH_BUTTON_OPACITY] = encodeFloatMap(updated.touchButtonOpacity)
+            prefs[Keys.TOUCH_BUTTON_OFFSET_X] = encodeFloatMap(updated.touchButtonOffsetX)
+            prefs[Keys.TOUCH_BUTTON_OFFSET_Y] = encodeFloatMap(updated.touchButtonOffsetY)
             prefs[Keys.LAST_AUTO_TUNED] = updated.lastAutoTunedAtMillis
         }
     }
@@ -208,3 +224,7 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 }
+
+
+private fun decodeFloatMap(raw: String?): Map<String, Float> = raw.orEmpty().split(';').mapNotNull { item -> val p=item.split('=',limit=2); if(p.size!=2) null else p[0].takeIf{it.isNotBlank()}?.let{k->p[1].toFloatOrNull()?.let{v->k to v}} }.toMap()
+private fun encodeFloatMap(values: Map<String, Float>): String = values.entries.joinToString(";") { "${it.key}=${it.value}" }
