@@ -220,6 +220,7 @@ fun PlaySessionScreen(
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
             val coreInitialized = Ps2NativeBridge.nativeInit(
+                context = context,
                 backendCode = activeBackend.ordinal,
                 resolutionScale = activeScale,
                 eeCycleRate = eeRate,
@@ -228,25 +229,19 @@ fun PlaySessionScreen(
                 asyncShader = settings.asyncShaderCompilation
             )
             if (coreInitialized) {
+                Ps2NativeBridge.nativeSetWidescreenPatches(settings.widescreenPatch)
                 val mountedCards = memoryCards.filter { it.isMounted && !it.imagePath.isNullOrBlank() }
                 val cardsConfigured = mountedCards.all { card ->
                     Ps2NativeBridge.nativeSetMemoryCardImage(card.slotNumber, card.imagePath!!)
                 }
                 val biosLoaded = activeBios?.let { bios ->
-                    runCatching {
-                        context.contentResolver.openFileDescriptor(Uri.parse(bios.uriString), "r")?.use { pfd ->
-                            Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                        } ?: false
-                    }.getOrDefault(false)
+                    Ps2NativeBridge.nativeInstallBios(context, bios.uriString, bios.fileName)
                 } ?: false
                 val cheatsConfigured = cheatForBoot?.let {
                     Ps2NativeBridge.nativeLoadCheatFile(it.absolutePath)
                 } ?: true
-                nativeBooted = cardsConfigured && biosLoaded && cheatsConfigured && runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                    } ?: false
-                }.getOrDefault(false)
+                nativeBooted = cardsConfigured && biosLoaded && cheatsConfigured &&
+                    Ps2NativeBridge.nativeBootDiscUri(game.uriString)
             } else {
                 nativeBooted = false
             }
