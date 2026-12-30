@@ -136,6 +136,7 @@ fun AetherVAppRoot(viewModel: AetherVViewModel) {
     val controllerState by viewModel.controllerInput.controllerState.collectAsStateWithLifecycle()
     val connectedGamepads by viewModel.controllerInput.connectedGamepads.collectAsStateWithLifecycle()
     val activeSaveStates by viewModel.activeGameSaveStates.collectAsStateWithLifecycle()
+    val downloadedGameSaves by viewModel.downloadedGameSaves.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
 
     var showIntro by rememberSaveable { mutableStateOf(true) }
@@ -171,6 +172,9 @@ fun AetherVAppRoot(viewModel: AetherVViewModel) {
                         controllerState = controllerState,
                         connectedGamepads = connectedGamepads,
                         saveStates = activeSaveStates,
+                        downloadedGameSaves = downloadedGameSaves,
+                        onImportDownloadedGameSave = { viewModel.importDownloadedGameSave(it) },
+                        onDeleteDownloadedGameSave = { viewModel.deleteDownloadedGameSave(it) },
                         onTouchButtonChanged = { btn, pressed ->
                             viewModel.controllerInput.setTouchButton(btn, pressed, settings.touchHapticEnabled)
                         },
