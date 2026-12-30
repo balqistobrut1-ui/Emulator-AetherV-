@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.FastForward
@@ -851,13 +852,18 @@ fun PlaySessionScreen(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                     Text(
+                                                        save.completionLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.secondary
+                                                    )
+                                                    Text(
                                                         save.compatibilityNote,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                                 IconButton(onClick = { onDeleteDownloadedGameSave(save.id) }) {
-                                                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Hapus save")
+                                                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus dari katalog")
                                                 }
                                             }
                                         }
