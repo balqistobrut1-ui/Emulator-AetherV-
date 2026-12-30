@@ -18,14 +18,17 @@ Working branch: `feature/ingame-cheat-controller-redesign`
 - It currently uses a dark, vertically scrolling Material 3 surface with tabs for controls, graphics, and save states.
 - The redesign should retain existing actions and state handling while improving contrast, hierarchy, spacing, and touch target sizes.
 
-### PS2 memory-card save import/export
-- The current Room model has a `SaveStateEntity` for emulator save states, which is distinct from ordinary in-game PS2 memory-card saves.
-- The current `MemoryCardEntity` stores only UI metadata (slot, name, capacity, used space, mounted flag). It has no backing image URI/path or import/export metadata.
-- `Ps2NativeBridge.kt` exposes no memory-card mount, unmount, import, export, or directory-management JNI methods.
-- The current native bridge is a placeholder, so a real memory-card manager cannot safely write imported saves into a running emulated card yet.
-- Planned Save Data Manager: import/export raw PS2 save folders/files and supported archives; import/export full memory-card images (for example, PS2 memory-card image formats); inspect game serials such as SLES/SLUS/SCES/SCUS/SLES variants; preview save title/region where metadata is available; choose destination virtual card and preserve existing contents; create backups before replacement; reject unknown or mismatched formats instead of silently corrupting a card.
-- Treat save folders, individual save packages, compressed archives, and full memory-card images as different import paths. Do not assume every file named with a serial is itself a complete PS2 save.
-- Keep emulator save-state files separate from memory-card saves; they are not interchangeable.
+### Downloadable PS2 game-completion saves
+- User intent: a catalog/import manager for downloaded completed-game saves (for example 100% completion, story cleared, or unlocks), not a general-purpose memory-card management screen.
+- File extensions vary by source and container. Examples to investigate include `.bin`, `.ps2`, `.max`, `.cbs`, and `.psu`; an extension alone must never be treated as proof of the file format.
+- Import should use Android Storage Access Framework and preserve the original downloaded file.
+- Detect format from file signatures and internal structure where possible; show unsupported or ambiguous files as such instead of silently importing them.
+- Identify the target game using embedded metadata and/or serials such as SLUS, SLES, SCUS, and SCES. Allow manual game association when metadata is absent, with a compatibility warning.
+- Organize entries by game and show completion labels (100%, story complete, unlocks, etc.) only when supplied by trustworthy metadata or the source filename; do not invent progress claims.
+- Keep source formats distinct. Convert only formats for which a verified converter exists; otherwise explain the required compatible import path.
+- Before applying a downloaded save, back up the user's existing game data and verify the target game/region where possible.
+- Emulator save states are separate from game-completion saves and must not be presented as interchangeable.
+- The current Room `SaveStateEntity` represents emulator save states, not downloadable completed-game saves. The current `MemoryCardEntity` stores UI metadata only, and the native bridge exposes no real memory-card/save import API. Applying imported saves to a running game therefore depends on integrating a real PS2 core and its save/memory-card API.
 
 ### Native core and cheats
 - `Ps2NativeBridge.kt` declares only init, surface, BIOS/disc, input, frame-step, and stop JNI methods. There is no cheat/patch API.
@@ -35,7 +38,7 @@ Working branch: `feature/ingame-cheat-controller-redesign`
 
 ## Implementation sequence
 
-0. Design and implement a real per-game PS2 Save Data Manager. Add SAF-based import/export, format detection, serial matching, virtual memory-card image persistence, backup/restore, and safe merge/replace behavior. Wire mounting and card I/O to the actual native core once integrated; never present metadata-only cards as functional memory cards.
+0. Design and implement the downloadable game-completion save catalog/import flow: SAF file import, signature-based format detection, per-game serial matching, source-format preservation, verified conversion only, backup/restore, and safe application through the real core save backend. Do not turn this into a general memory-card management UI.
 
 1. Preserve `main`; work only on this feature branch.
 2. Implement per-control layout metadata (position, scale, opacity) with migration defaults that preserve existing global settings.
