@@ -1,5 +1,6 @@
 package com.example.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -167,7 +168,9 @@ data class MemoryCardEntity(
     val formattedMillis: Long = System.currentTimeMillis(),
     val isMounted: Boolean = true,
     val imagePath: String? = null,
+    @ColumnInfo(defaultValue = "0")
     val imageSizeBytes: Long = 0L,
+    @ColumnInfo(defaultValue = "'Belum ada image kartu'")
     val imageFormat: String = "Belum ada image kartu"
 )
 
