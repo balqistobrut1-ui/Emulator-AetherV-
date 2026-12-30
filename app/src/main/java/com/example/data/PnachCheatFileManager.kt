@@ -119,21 +119,30 @@ object PnachCheatFileManager {
         val text = source.readText(Charsets.UTF_8)
         val parsed = PnachCheatParser.parse(text)
         val crcName = elfCrc.uppercase()
-        val target = File(directory, "$crcName.pnach")
-        val staged = File(directory, "$crcName.pnach.tmp")
-        val backup = File(directory, "$crcName.pnach.bak")
-        staged.writeText(text, Charsets.UTF_8)
-        if (backup.exists()) backup.delete()
-        if (target.exists() && !target.renameTo(backup)) {
-            staged.delete()
-            error("Backup cheat CRC lama gagal dibuat.")
+
+        // Older PCSX2 builds use CRC.pnach; newer builds use SERIAL_CRC.pnach.
+        val targets = listOf(
+            File(directory, "$crcName.pnach"),
+            File(directory, "${safeSerial}_$crcName.pnach")
+        ).distinctBy { it.name }
+
+        targets.forEach { target ->
+            val staged = File(directory, target.name + ".tmp")
+            val backup = File(directory, target.name + ".bak")
+            staged.writeText(text, Charsets.UTF_8)
+            if (backup.exists()) backup.delete()
+            if (target.exists() && !target.renameTo(backup)) {
+                staged.delete()
+                error("Backup cheat ${target.name} gagal dibuat.")
+            }
+            if (!staged.renameTo(target)) {
+                staged.delete()
+                if (backup.exists()) backup.renameTo(target)
+                error("File cheat ${target.name} gagal disiapkan.")
+            }
+            backup.delete()
         }
-        if (!staged.renameTo(target)) {
-            staged.delete()
-            if (backup.exists()) backup.renameTo(target)
-            error("File cheat CRC gagal disiapkan.")
-        }
-        backup.delete()
-        StoredCheatFile(target.name, target.absolutePath, parsed)
+        val primary = targets.last()
+        StoredCheatFile(primary.name, primary.absolutePath, parsed)
     }
 }
