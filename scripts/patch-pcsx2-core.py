@@ -62,7 +62,19 @@ def patch_pnach_startup(source: Path) -> None:
         raise SystemExit("PNACH reload already exists in runVMThread; review before continuing")
     if needle not in text:
         raise SystemExit("Expected PCSX2 VM boot block not found in native-lib.cpp")
-    source.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
+    text = text.replace(needle, replacement, 1)
+    reload_symbol = "Java_com_androsx2_demo_NativeApp_reloadPatches"
+    if reload_symbol not in text:
+        text += """
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_androsx2_demo_NativeApp_reloadPatches(JNIEnv *env, jclass clazz) {
+    if (VMManager::HasValidVM()) {
+        VMManager::ReloadPatches(true);
+    }
+}
+"""
+    source.write_text(text, encoding="utf-8")
 
 
 def main() -> None:
