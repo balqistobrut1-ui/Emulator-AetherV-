@@ -131,6 +131,10 @@ class AetherVRepository(
     fun observeDownloadedSavesForGame(serial: String): Flow<List<DownloadedGameSaveEntity>> =
         downloadedSaveDao.observeForGame(serial)
 
+    suspend fun updateMemoryCardImage(card: MemoryCardEntity) {
+        memoryCardDao.updateMemoryCard(card)
+    }
+
     suspend fun formatMemoryCard(card: MemoryCardEntity) {
         memoryCardDao.updateMemoryCard(
             card.copy(usedKb = 64, formattedMillis = System.currentTimeMillis())
