@@ -60,11 +60,21 @@ fun SystemScreen(
     onActivateBios: (BiosEntity) -> Unit,
     onDeleteBios: (BiosEntity) -> Unit,
     onFormatMemoryCard: (MemoryCardEntity) -> Unit,
+    onImportMemoryCardImage: (MemoryCardEntity, Uri) -> Unit,
     onToggleMemoryCardMount: (MemoryCardEntity) -> Unit,
     onRefreshHardware: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var confirmFormatCard by remember { mutableStateOf<MemoryCardEntity?>(null) }
+    var pendingImportCard by remember { mutableStateOf<MemoryCardEntity?>(null) }
+
+    val memoryCardPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val card = pendingImportCard
+        if (uri != null && card != null) onImportMemoryCardImage(card, uri)
+        pendingImportCard = null
+    }
 
     val biosPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -174,7 +184,14 @@ fun SystemScreen(
 
         // Memory Cards
         item {
-            Text("Memory Card Virtual (8 MB)", style = MaterialTheme.typography.titleLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("File Memory Card PS2", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Impor image kartu .ps2, .mc2, .raw, atau .bin. File divalidasi dan disimpan di penyimpanan privat aplikasi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         items(memoryCards, key = { it.id }) { card ->
@@ -212,13 +229,37 @@ fun SystemScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    Text(
+                        text = if (card.imagePath != null) {
+                            "${card.imageFormat} • ${card.imageSizeBytes / (1024 * 1024)} MB tersimpan"
+                        } else {
+                            "Belum ada image kartu PS2 asli. Data kapasitas di atas masih metadata UI."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                pendingImportCard = card
+                                memoryCardPicker.launch(arrayOf("*/*"))
+                            }
+                        ) {
+                            Text("Impor image kartu")
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (card.isMounted) "Status: Terpasang (Mounted)" else "Status: Dilepas",
+                            text = if (card.isMounted) "Slot disiapkan (core PS2 belum terhubung)" else "Slot dinonaktifkan",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
