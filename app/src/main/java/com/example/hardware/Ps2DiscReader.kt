@@ -6,6 +6,7 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.util.zip.CRC32
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,6 +18,7 @@ data class Ps2DiscInfo(
     val gameVersion: String = "",
     val elfEntryAddress: String = "",
     val elfValid: Boolean = false,
+    val elfCrc: String = "",
     val errorMessage: String? = null
 )
 
@@ -103,6 +105,7 @@ object Ps2DiscReader {
 
                     var elfValid = false
                     var elfEntryAddr = "-"
+                    var elfCrc = ""
                     if (elfEntry != null && elfEntry.size >= 52) {
                         val elfHeader = readFileBytes(channel, elfEntry.lba, 64)
                         if (elfHeader.size >= 32 &&
@@ -114,6 +117,7 @@ object Ps2DiscReader {
                             elfValid = true
                             val entryPoint = readUint32LE(elfHeader, 24)
                             elfEntryAddr = String.format("0x%08X", entryPoint)
+                            elfCrc = computeCrc32(channel, elfEntry.lba, elfEntry.size)
                         }
                     }
 
@@ -124,7 +128,8 @@ object Ps2DiscReader {
                         videoMode = vmodeLine.ifBlank { "Auto" },
                         gameVersion = verLine.ifBlank { "1.0" },
                         elfEntryAddress = elfEntryAddr,
-                        elfValid = elfValid
+                        elfValid = elfValid,
+                        elfCrc = elfCrc
                     )
                 }
             } ?: Ps2DiscInfo(false, errorMessage = "Gagal membuka FileDescriptor dari penyimpanan.")
@@ -179,6 +184,22 @@ object Ps2DiscReader {
             offset += recordLen
         }
         return entries
+    }
+
+    private fun computeCrc32(channel: FileChannel, lba: Long, size: Int): String {
+        val crc = CRC32()
+        val buffer = ByteBuffer.allocate(64 * 1024)
+        var remaining = size.toLong()
+        channel.position(lba * SECTOR_SIZE)
+        while (remaining > 0L) {
+            buffer.clear()
+            buffer.limit(minOf(buffer.capacity().toLong(), remaining).toInt())
+            val count = channel.read(buffer)
+            if (count <= 0) error("ELF terpotong saat menghitung CRC.")
+            crc.update(buffer.array(), 0, count)
+            remaining -= count
+        }
+        return String.format("%08X", crc.value)
     }
 
     private fun readUint32LE(data: ByteArray, offset: Int): Long {
