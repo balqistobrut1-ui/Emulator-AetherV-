@@ -89,6 +89,12 @@ object Ps2NativeBridge {
         }.getOrDefault(false)
     }
 
+    fun nativeSetAspectRatio(mode: Int) {
+        if (!isNativeCoreLoaded) return
+        val coreMode = when (mode) { 0 -> 2; 1 -> 3; else -> 0 }
+        runCatching { NativeApp.setAspectRatio(coreMode) }
+    }
+
     fun nativeSetWidescreenPatches(enabled: Boolean) {
         if (isNativeCoreLoaded) runCatching { NativeApp.setEnableWideScreenPatches(enabled) }
     }
