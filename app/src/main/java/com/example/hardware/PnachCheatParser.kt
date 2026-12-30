@@ -38,7 +38,7 @@ object PnachCheatParser {
         val patch = parsed.patches[patchIndex]
         if (patch.enabled == enabled) return text
 
-        val lines = text.split("\\n").toMutableList()
+        val lines = text.split("\n").toMutableList()
         val lineIndex = patch.sourceLine - 1
         val originalLine = lines[lineIndex]
         lines[lineIndex] = if (enabled) {
@@ -46,7 +46,7 @@ object PnachCheatParser {
         } else {
             "// AETHERV_DISABLED: " + originalLine.trimStart()
         }
-        val updatedText = lines.joinToString("\\n")
+        val updatedText = lines.joinToString("\n")
         parse(updatedText)
         return updatedText
     }
