@@ -880,11 +880,12 @@ fun PlaySessionScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    (index + 1).toString() + ". " + patch.cpu + " • 0x" + patch.address.toString(16).uppercase(),
+                                                    (index + 1).toString() + ". " + (patch.group?.let { "[$it] • " } ?: "") +
+                                                        patch.cpu + (if (patch.format == "dpatch") " • DPATCH" else " • 0x" + patch.address.toString(16).uppercase()),
                                                     style = MaterialTheme.typography.labelMedium
                                                 )
                                                 Text(
-                                                    patch.format + " • 0x" + patch.value.toString(16).uppercase() +
+                                                    patch.format + " • " + patch.value + " • mode " + patch.place +
                                                         " • baris " + patch.sourceLine,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
