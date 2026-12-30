@@ -71,4 +71,35 @@ object PnachCheatFileManager {
             val text = file.readText(Charsets.UTF_8)
             StoredCheatFile(file.name, file.absolutePath, PnachCheatParser.parse(text))
         }
+    suspend fun loadForCrc(
+        context: Context,
+        gameSerial: String,
+        elfCrc: String
+    ): StoredCheatFile? = withContext(Dispatchers.IO) {
+        if (!elfCrc.matches(Regex("[0-9A-Fa-f]{8}"))) return@withContext null
+        val safeSerial = gameSerial.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+            .ifBlank { "unknown-game" }
+        val directory = File(context.filesDir, "cheats")
+        val source = File(directory, "$safeSerial.pnach")
+        if (!source.isFile || source.length() !in 1L..MAX_FILE_BYTES) return@withContext null
+        val text = source.readText(Charsets.UTF_8)
+        val parsed = PnachCheatParser.parse(text)
+        val crcName = elfCrc.uppercase()
+        val target = File(directory, "$crcName.pnach")
+        val staged = File(directory, "$crcName.pnach.tmp")
+        val backup = File(directory, "$crcName.pnach.bak")
+        staged.writeText(text, Charsets.UTF_8)
+        if (backup.exists()) backup.delete()
+        if (target.exists() && !target.renameTo(backup)) {
+            staged.delete()
+            error("Backup cheat CRC lama gagal dibuat.")
+        }
+        if (!staged.renameTo(target)) {
+            staged.delete()
+            if (backup.exists()) backup.renameTo(target)
+            error("File cheat CRC gagal disiapkan.")
+        }
+        backup.delete()
+        StoredCheatFile(target.name, target.absolutePath, parsed)
+    }
 }
