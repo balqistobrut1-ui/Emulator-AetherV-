@@ -186,7 +186,7 @@ fun PlaySessionScreen(
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
-            Ps2NativeBridge.nativeInit(
+            val coreInitialized = Ps2NativeBridge.nativeInit(
                 backendCode = activeBackend.ordinal,
                 resolutionScale = activeScale,
                 eeCycleRate = eeRate,
@@ -194,19 +194,22 @@ fun PlaySessionScreen(
                 mtvuEnabled = mtvu,
                 asyncShader = settings.asyncShaderCompilation
             )
-            if (activeBios != null) {
-                runCatching {
-                    context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                        Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
+            if (coreInitialized) {
+                if (activeBios != null) {
+                    runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
+                            Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
+                        }
                     }
                 }
+                nativeBooted = runCatching {
+                    context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
+                        Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
+                    } ?: false
+                }.getOrDefault(false)
+            } else {
+                nativeBooted = false
             }
-            val discOk = runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
-                    Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
-                } ?: false
-            }.getOrDefault(false)
-            nativeBooted = discOk
         }
     }
 
