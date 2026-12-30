@@ -234,9 +234,15 @@ fun PlaySessionScreen(
             if (coreInitialized) {
                 Ps2NativeBridge.nativeSetAspectRatio(settings.aspectRatio.ordinal)
                 Ps2NativeBridge.nativeSetWidescreenPatches(settings.widescreenPatch)
-                val mountedCards = memoryCards.filter { it.isMounted && !it.imagePath.isNullOrBlank() }
-                val cardsConfigured = mountedCards.all { card ->
-                    Ps2NativeBridge.nativeSetMemoryCardImage(card.slotNumber, card.imagePath!!)
+                val cardsConfigured = (1..2).all { slot ->
+                    val card = memoryCards.firstOrNull {
+                        it.slotNumber == slot && it.isMounted && !it.imagePath.isNullOrBlank()
+                    }
+                    if (card != null) {
+                        Ps2NativeBridge.nativeSetMemoryCardImage(slot, card.imagePath!!)
+                    } else {
+                        Ps2NativeBridge.nativeDisableMemoryCard(slot)
+                    }
                 }
                 val biosLoaded = activeBios?.let { bios ->
                     Ps2NativeBridge.nativeInstallBios(context, bios.uriString, bios.fileName)
