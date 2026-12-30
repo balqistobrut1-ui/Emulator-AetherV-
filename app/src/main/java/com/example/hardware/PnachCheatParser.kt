@@ -64,7 +64,7 @@ object PnachCheatParser {
             val disabledMatch = disabledPatchPattern.matchEntire(trimmed)
             val enabled = disabledMatch == null
             val line = if (disabledMatch != null) {
-                disabledMatch.groupValues[1].trim()
+                disabledMatch.groupValues[1].substringBefore("//").substringBefore("#").trim()
             } else {
                 trimmed.substringBefore("//").substringBefore("#").trim()
             }
