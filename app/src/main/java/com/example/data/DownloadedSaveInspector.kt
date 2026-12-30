@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
  * The original URI is retained; this class never rewrites the user's source file.
  */
 object DownloadedSaveInspector {
-    private val serialPattern = Regex("(SLUS|SCUS|SLES|SCES|SLPS|SLPM|SCPS|SCAJ)[-_]?(\\\\d{3})\\\\.?([0-9]{2})", RegexOption.IGNORE_CASE)
+    private val serialPattern = Regex("(SLUS|SCUS|SLES|SCES|SLPS|SLPM|SCPS|SCAJ)[-_]?(\\d{3})\\\\.?([0-9]{2})", RegexOption.IGNORE_CASE)
 
     suspend fun inspect(context: Context, uri: Uri): DownloadedGameSaveEntity? =
         withContext(Dispatchers.IO) {
