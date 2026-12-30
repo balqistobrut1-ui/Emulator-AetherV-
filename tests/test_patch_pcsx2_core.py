@@ -20,7 +20,7 @@ class Pcsx2CorePatchScriptTest(unittest.TestCase):
     return JNI_VERSION_1_4;
 }
 """
-        native_text = """        if (VMManager::Initialize(boot_params))
+        native_text = """JNIEXPORT jboolean JNICALL Java_com_androsx2_demo_NativeApp_runVMThread(JNIEnv *env, jclass clazz, jstring path) {\n        if (VMManager::Initialize(boot_params))
         {
 
             //////
