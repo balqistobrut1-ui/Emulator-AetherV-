@@ -9,6 +9,7 @@ import com.example.data.AetherVRepository
 import com.example.data.DownloadedSaveInspector
 import com.example.data.DownloadedSaveArchiveImporter
 import com.example.data.MemoryCardImageManager
+import com.example.data.MemoryCardSaveImporter
 import com.example.data.SafStorageHelper
 import com.example.data.SettingsDataStore
 import com.example.hardware.ControllerInputManager
@@ -367,6 +368,20 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
                     "Image kartu ${imported.format} tersimpan (${imported.sizeBytes / (1024 * 1024)} MB). Runtime PS2 belum terhubung, jadi game belum membaca kartu ini."
             }.onFailure { error ->
                 _statusBannerMessage.value = "Impor memory card gagal: ${error.message ?: "format tidak valid"}"
+            }
+        }
+    }
+
+    fun importSavePackageIntoMemoryCard(card: MemoryCardEntity, uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching {
+                MemoryCardSaveImporter.importSave(getApplication(), card, uri)
+            }
+            result.onSuccess { imported ->
+                _statusBannerMessage.value =
+                    "Save ${imported.format} berhasil dimasukkan ke folder ${imported.saveDirectory} (${imported.fileCount} file). Backup: ${imported.backupName}"
+            }.onFailure { error ->
+                _statusBannerMessage.value = "Impor paket save gagal: ${error.message ?: "format tidak valid"}"
             }
         }
     }

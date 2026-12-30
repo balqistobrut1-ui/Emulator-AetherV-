@@ -10,7 +10,7 @@ import java.util.zip.ZipInputStream
  * Limits entry count and expanded bytes to reduce archive-bomb risk.
  */
 object DownloadedSaveArchiveImporter {
-    private val saveExtensions = setOf("bin", "ps2", "mc2", "raw", "psu", "max", "cbs", "sps", "xps")
+    private val saveExtensions = setOf("bin", "ps2", "mc2", "raw", "psu", "max", "cbs", "sps", "xps", "psv")
     private const val MAX_ENTRIES = 200
     private const val MAX_ENTRY_BYTES = 128L * 1024L * 1024L
     private const val MAX_TOTAL_BYTES = 512L * 1024L * 1024L

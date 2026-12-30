@@ -305,6 +305,7 @@ fun AetherVAppRoot(viewModel: AetherVViewModel) {
                                             onDeleteBios = { viewModel.deleteBios(it) },
                                             onFormatMemoryCard = { viewModel.formatMemoryCard(it) },
                                             onImportMemoryCardImage = { card, uri -> viewModel.importMemoryCardImage(card, uri) },
+                                            onImportSavePackage = { card, uri -> viewModel.importSavePackageIntoMemoryCard(card, uri) },
                                             onToggleMemoryCardMount = { viewModel.toggleMemoryCardMount(it) },
                                             onRefreshHardware = { viewModel.refreshHardwareProfile(false) },
                                             modifier = Modifier.weight(1f)

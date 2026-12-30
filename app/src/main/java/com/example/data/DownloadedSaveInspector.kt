@@ -79,7 +79,7 @@ object DownloadedSaveInspector {
                         bytes[2] == 0x55.toByte() && bytes[3] == 0x00.toByte() -> "PSU"
                     signature.contains("SharkPort", ignoreCase = true) -> "SharkPort"
                     signature.contains("CodeBreaker", ignoreCase = true) -> "CodeBreaker"
-                    extension in setOf("max", "cbs", "sps", "xps", "psu") -> extension.uppercase() + " (signature not verified)"
+                    extension in setOf("max", "cbs", "sps", "xps", "psu", "psv") -> extension.uppercase() + " (signature not verified)"
                     extension in setOf("zip", "7z", "rar") -> "Archive (signature not verified)"
                     extension in setOf("bin", "ps2", "mc2", "raw") -> "Raw/unknown binary"
                     else -> "Unknown"

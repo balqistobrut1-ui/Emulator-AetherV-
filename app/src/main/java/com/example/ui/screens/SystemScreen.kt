@@ -61,12 +61,14 @@ fun SystemScreen(
     onDeleteBios: (BiosEntity) -> Unit,
     onFormatMemoryCard: (MemoryCardEntity) -> Unit,
     onImportMemoryCardImage: (MemoryCardEntity, Uri) -> Unit,
+    onImportSavePackage: (MemoryCardEntity, Uri) -> Unit,
     onToggleMemoryCardMount: (MemoryCardEntity) -> Unit,
     onRefreshHardware: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var confirmFormatCard by remember { mutableStateOf<MemoryCardEntity?>(null) }
     var pendingImportCard by remember { mutableStateOf<MemoryCardEntity?>(null) }
+    var pendingSaveCard by remember { mutableStateOf<MemoryCardEntity?>(null) }
 
     val memoryCardPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -74,6 +76,14 @@ fun SystemScreen(
         val card = pendingImportCard
         if (uri != null && card != null) onImportMemoryCardImage(card, uri)
         pendingImportCard = null
+    }
+
+    val savePackagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val card = pendingSaveCard
+        if (uri != null && card != null) onImportSavePackage(card, uri)
+        pendingSaveCard = null
     }
 
     val biosPicker = rememberLauncherForActivityResult(
@@ -230,6 +240,12 @@ fun SystemScreen(
                     )
 
                     Text(
+                        "Paket yang didukung: .PSU, .MAX, .CBS, .SPS, .PSV. File .XPS belum didukung oleh parser ini.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text(
                         text = if (card.imagePath != null) {
                             "${card.imageFormat} • ${card.imageSizeBytes / (1024 * 1024)} MB tersimpan"
                         } else {
@@ -250,6 +266,16 @@ fun SystemScreen(
                             }
                         ) {
                             Text("Impor image kartu")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            enabled = card.imagePath != null,
+                            onClick = {
+                                pendingSaveCard = card
+                                savePackagePicker.launch(arrayOf("*/*"))
+                            }
+                        ) {
+                            Text("Impor paket save")
                         }
                     }
 
