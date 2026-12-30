@@ -1,0 +1,41 @@
+name: Verify AetherV Feature Branch
+
+on:
+  push:
+    branches:
+      - feature/ingame-cheat-controller-redesign
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run PS2 save importer tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run Kotlin unit tests without assembling APK
+        run: ./gradlew testDebugUnitTest --no-daemon
