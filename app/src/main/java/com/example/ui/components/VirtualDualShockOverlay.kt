@@ -220,8 +220,12 @@ fun VirtualDualShockOverlay(
                 pressed = controllerState.pressedButtons,
                 alpha = alpha,
                 scale = scale,
+                buttonScale = ::buttonScale,
+                buttonAlpha = ::buttonAlpha,
+                buttonOffset = ::buttonOffset,
                 isEditMode = isEditMode,
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
+                onDragButton = onDragButton
             )
         }
 
@@ -291,7 +295,8 @@ private fun DpadCluster(
                 alpha = buttonAlpha(Ps2Button.LEFT),
                 isEditMode = isEditMode,
                 modifier = Modifier.size((40 * buttonScale(Ps2Button.LEFT)).dp).offset { buttonOffset(Ps2Button.LEFT) },
-                onButtonChanged = onButtonChanged
+                onButtonChanged = onButtonChanged,
+            onDragButton = onDragButton
             )
             VectorTouchPadButton(
                 button = Ps2Button.RIGHT,
