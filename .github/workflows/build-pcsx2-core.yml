@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hugo94110/AndroSX2Core
-          ref: main
+          ref: 111b5c510cda73c7b6c70e41076ebeb92828feb1
           path: core-src
           fetch-depth: 0
 
