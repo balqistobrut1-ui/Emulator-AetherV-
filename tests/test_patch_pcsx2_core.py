@@ -48,6 +48,7 @@ class Pcsx2CorePatchScriptTest(unittest.TestCase):
         self.assertIn("Android_JNI_SetEnv(env);", patched_sdl)
         self.assertIn("VMManager::ReloadPatches(true);", patched_native)
         self.assertIn("before execution", patched_native)
+        self.assertIn("Java_com_androsx2_demo_NativeApp_reloadPatches", patched_native)
 
 
 if __name__ == "__main__":
