@@ -111,7 +111,7 @@ interface MemoryCardDao {
         MemoryCardEntity::class,
         DownloadedGameSaveEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AetherVDatabase : RoomDatabase() {
@@ -128,6 +128,14 @@ abstract class AetherVDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE memory_cards ADD COLUMN imagePath TEXT")
+                database.execSQL("ALTER TABLE memory_cards ADD COLUMN imageSizeBytes INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE memory_cards ADD COLUMN imageFormat TEXT NOT NULL DEFAULT 'Belum ada image kartu'")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AetherVDatabase? = null
 
@@ -137,7 +145,7 @@ abstract class AetherVDatabase : RoomDatabase() {
                     context.applicationContext,
                     AetherVDatabase::class.java,
                     "aetherv_emulator.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
         }
     }
