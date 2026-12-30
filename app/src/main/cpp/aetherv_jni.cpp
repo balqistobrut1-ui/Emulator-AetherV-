@@ -4,6 +4,7 @@
 
 #define LOG_TAG "AetherVNative"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 
 static ANativeWindow* g_window = nullptr;
 static bool g_bios_loaded = false;
@@ -22,7 +23,8 @@ Java_com_example_hardware_Ps2NativeBridge_nativeInit(
         jboolean asyncShader) {
     LOGI("nativeInit backend=%d scale=%.2f ee=%d skip=%d mtvu=%d async=%d",
          backendCode, resolutionScale, eeCycleRate, cycleSkipMode, mtvuEnabled, asyncShader);
-    return JNI_TRUE;
+    LOGW("PS2 execution core is not linked; VM init rejected");
+    return JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
@@ -40,18 +42,17 @@ Java_com_example_hardware_Ps2NativeBridge_nativeSetSurface(
 JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeLoadBiosFd(
         JNIEnv*, jobject, jint biosFd) {
-    g_bios_loaded = (biosFd >= 0);
-    LOGI("nativeLoadBiosFd fd=%d", biosFd);
-    return g_bios_loaded ? JNI_TRUE : JNI_FALSE;
+    g_bios_loaded = false;
+    LOGW("BIOS load rejected: no PS2 VM is linked (fd=%d)", biosFd);
+    return JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeBootDiscFd(
         JNIEnv*, jobject, jint discFd, jboolean isChd) {
-    g_disc_loaded = (discFd >= 0);
-    LOGI("nativeBootDiscFd fd=%d isChd=%d", discFd, isChd);
-    // Connect Play! / PCSX2 core execution here
-    return g_disc_loaded ? JNI_TRUE : JNI_FALSE;
+    g_disc_loaded = false;
+    LOGW("Disc boot rejected: no PS2 core is linked (fd=%d isChd=%d)", discFd, isChd);
+    return JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
@@ -63,7 +64,7 @@ Java_com_example_hardware_Ps2NativeBridge_nativeSendInput(
 JNIEXPORT jfloat JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeStepFrame(
         JNIEnv*, jobject, jint) {
-    return 60.0f;
+    return 0.0f;
 }
 
 JNIEXPORT void JNICALL
