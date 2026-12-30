@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - master
+      - feature/ingame-cheat-controller-redesign
   workflow_dispatch:
 
 jobs:
