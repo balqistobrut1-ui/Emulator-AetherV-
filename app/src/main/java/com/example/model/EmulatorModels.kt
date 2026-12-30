@@ -165,7 +165,10 @@ data class MemoryCardEntity(
     val usedKb: Int = 64,
     val totalKb: Int = 8192,
     val formattedMillis: Long = System.currentTimeMillis(),
-    val isMounted: Boolean = true
+    val isMounted: Boolean = true,
+    val imagePath: String? = null,
+    val imageSizeBytes: Long = 0L,
+    val imageFormat: String = "Belum ada image kartu"
 )
 
 
