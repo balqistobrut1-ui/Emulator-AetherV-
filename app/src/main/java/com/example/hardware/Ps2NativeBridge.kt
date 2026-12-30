@@ -37,6 +37,9 @@ object Ps2NativeBridge {
 
     external fun nativeLoadBiosFd(biosFd: Int): Boolean
 
+    /** Attach a validated PS2 memory-card image to slot 1 or 2 before VM boot. */
+    external fun nativeSetMemoryCardImage(slotNumber: Int, imagePath: String): Boolean
+
     external fun nativeBootDiscFd(discFd: Int, isChd: Boolean): Boolean
 
     external fun nativeSendInput(
