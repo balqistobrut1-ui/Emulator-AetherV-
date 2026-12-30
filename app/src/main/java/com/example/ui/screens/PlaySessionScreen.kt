@@ -461,12 +461,16 @@ fun PlaySessionScreen(
                                 color = Color(0xFF93C5FD)
                             )
                             Text(
-                                text = "BIOS: " + (activeBios?.let { "${it.fileName} (${it.region})" } ?: "Belum dipilih (opsional di tab BIOS & MC)"),
+                                text = "BIOS: " + (activeBios?.let { "${it.fileName} (${it.region})" } ?: "Belum dipilih (wajib untuk boot)"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color(0xFFE2E8F0)
                             )
                             Text(
-                                text = "Core Native PS2 (${Ps2NativeBridge.loadedCoreName}): Untuk memutar gameplay ISO penuh, pasang libPlayCore.so / kompilasi C++ NDK core PS2 di jniLibs/arm64-v8a.",
+                                text = if (!Ps2NativeBridge.isNativeCoreLoaded) {
+                                    "Core belum tersedia. Bangun PCSX2 ARM64 melalui workflow Build PCSX2 Android Core, lalu pasang libSDL2.so dan libemucore.so ke jniLibs/arm64-v8a."
+                                } else {
+                                    "Core PCSX2 terpasang, tetapi VM belum berhasil boot. Periksa BIOS, format disc, dan log native."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFFBBF24)
                             )
