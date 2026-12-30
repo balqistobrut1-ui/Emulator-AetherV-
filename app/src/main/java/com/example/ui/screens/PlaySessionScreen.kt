@@ -229,6 +229,7 @@ fun PlaySessionScreen(
                 asyncShader = settings.asyncShaderCompilation
             )
             if (coreInitialized) {
+                Ps2NativeBridge.nativeSetAspectRatio(settings.aspectRatio.ordinal)
                 Ps2NativeBridge.nativeSetWidescreenPatches(settings.widescreenPatch)
                 val mountedCards = memoryCards.filter { it.isMounted && !it.imagePath.isNullOrBlank() }
                 val cardsConfigured = mountedCards.all { card ->
