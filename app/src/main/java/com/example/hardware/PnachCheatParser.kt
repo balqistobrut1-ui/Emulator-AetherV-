@@ -12,7 +12,7 @@ object PnachCheatParser {
         val cpu: String,
         val address: Long,
         val format: String,
-        val value: Long,
+        val value: ULong,
         val sourceLine: Int
     )
 
@@ -22,7 +22,7 @@ object PnachCheatParser {
     )
 
     private val patchPattern = Regex(
-        """^patch\s*=\s*([01])\s*,\s*(EE|IOP)\s*,\s*([0-9A-Fa-f]{1,8})\s*,\s*(word|short|byte|extended)\s*,\s*([0-9A-Fa-f]{1,8})\s*$""",
+        """^patch\s*=\s*([01])\s*,\s*(EE|IOP)\s*,\s*([0-9A-Fa-f]{1,8})\s*,\s*(word|short|byte|extended|double|ledouble|leshort|leword)\s*,\s*([0-9A-Fa-f]{1,8})\s*$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -42,7 +42,9 @@ object PnachCheatParser {
                 return@forEachIndexed
             }
 
-            if (line.startsWith("comment", ignoreCase = true)) return@forEachIndexed
+            if (line.startsWith("comment", ignoreCase = true) ||
+                line.startsWith("author", ignoreCase = true)
+            ) return@forEachIndexed
             require(line.startsWith("patch", ignoreCase = true)) {
                 "Perintah tidak dikenal pada baris ${index + 1}."
             }
@@ -52,12 +54,13 @@ object PnachCheatParser {
             val cpu = match.groupValues[2].uppercase()
             val address = match.groupValues[3].toLong(16)
             val format = match.groupValues[4].lowercase()
-            val value = match.groupValues[5].toLong(16)
+            val value = match.groupValues[5].toULong(16)
 
             val maxValue = when (format) {
-                "byte" -> 0xFFL
-                "short" -> 0xFFFFL
-                else -> 0xFFFFFFFFL
+                "byte" -> 0xFFuL
+                "short", "leshort" -> 0xFFFFuL
+                "word", "leword", "extended" -> 0xFFFFFFFFuL
+                else -> ULong.MAX_VALUE
             }
             require(value <= maxValue) {
                 "Nilai patch melebihi kapasitas format pada baris ${index + 1}."
