@@ -241,6 +241,7 @@ fun VirtualDualShockOverlay(
                 button = Ps2Button.SELECT,
                 isPressed = Ps2Button.SELECT in controllerState.pressedButtons,
                 alpha = buttonAlpha(Ps2Button.SELECT),
+                scale = buttonScale(Ps2Button.SELECT),
                 isEditMode = isEditMode,
                 onButtonChanged = onButtonChanged
             )
@@ -253,6 +254,7 @@ fun VirtualDualShockOverlay(
                 button = Ps2Button.START,
                 isPressed = Ps2Button.START in controllerState.pressedButtons,
                 alpha = buttonAlpha(Ps2Button.START),
+                scale = buttonScale(Ps2Button.START),
                 isEditMode = isEditMode,
                 onButtonChanged = onButtonChanged
             )
@@ -573,13 +575,14 @@ private fun CenterSystemTouchButton(
     button: Ps2Button,
     isPressed: Boolean,
     alpha: Float,
+    scale: Float,
     isEditMode: Boolean,
     onButtonChanged: (Ps2Button, Boolean) -> Unit
 ) {
     Surface(
         modifier = Modifier
-            .width(68.dp)
-            .height(28.dp)
+            .width((68 * scale).dp)
+            .height((28 * scale).dp)
             .testTag("touch_btn_${button.name.lowercase()}")
             .then(
                 if (!isEditMode) {
