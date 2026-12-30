@@ -74,6 +74,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.androsx2.demo.NativeApp
+import com.androsx2.demo.SDLControllerManager
+import com.example.hardware.Ps2NativeBridge
 import com.example.ui.AetherVViewModel
 import com.example.ui.MainTab
 import com.example.ui.components.ThemedBackdropContainer
@@ -100,16 +103,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (viewModel.controllerInput.handleKeyEvent(event)) {
-            return true
+        if (Ps2NativeBridge.isNativeCoreLoaded && NativeApp.isInitialized() &&
+            SDLControllerManager.isDeviceSDLJoystick(event.deviceId)
+        ) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> SDLControllerManager.onNativePadDown(event.deviceId, event.keyCode)
+                KeyEvent.ACTION_UP -> SDLControllerManager.onNativePadUp(event.deviceId, event.keyCode)
+            }
         }
+        if (viewModel.controllerInput.handleKeyEvent(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (viewModel.controllerInput.handleMotionEvent(ev)) {
-            return true
-        }
+        val sdlHandled = Ps2NativeBridge.isNativeCoreLoaded && NativeApp.isInitialized() &&
+            SDLControllerManager.isDeviceSDLJoystick(ev.deviceId) &&
+            SDLControllerManager.handleJoystickMotionEvent(ev)
+        if (viewModel.controllerInput.handleMotionEvent(ev)) return true
+        if (sdlHandled) return true
         return super.dispatchGenericMotionEvent(ev)
     }
 }
