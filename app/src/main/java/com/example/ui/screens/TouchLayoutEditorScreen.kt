@@ -55,10 +55,13 @@ fun TouchLayoutEditorScreen(settings: EmulatorSettings, onUpdateSettings: ((Emul
                 else -> s
             } }
         }, onDragButton = { button, dx, dy ->
-            onUpdateSettings { s -> s.copy(
-                touchButtonOffsetX = s.touchButtonOffsetX + (button.name to ((s.touchButtonOffsetX[button.name] ?: 0f) + dx)),
-                touchButtonOffsetY = s.touchButtonOffsetY + (button.name to ((s.touchButtonOffsetY[button.name] ?: 0f) + dy))
-            ) }
+            val targets = if (button in selected) selected else setOf(button)
+            onUpdateSettings { s ->
+                s.copy(
+                    touchButtonOffsetX = s.touchButtonOffsetX + targets.associate { it.name to ((s.touchButtonOffsetX[it.name] ?: 0f) + dx) },
+                    touchButtonOffsetY = s.touchButtonOffsetY + targets.associate { it.name to ((s.touchButtonOffsetY[it.name] ?: 0f) + dy) }
+                )
+            }
         })
     }
 }
