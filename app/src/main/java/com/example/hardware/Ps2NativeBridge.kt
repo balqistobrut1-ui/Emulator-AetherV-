@@ -147,6 +147,11 @@ object Ps2NativeBridge {
         }.getOrDefault(false)
     }
 
+    fun nativeDisableMemoryCard(slotNumber: Int): Boolean {
+        if (!isNativeCoreLoaded || slotNumber !in 1..2) return false
+        return runCatching { NativeApp.setMemoryCardEnabled(slotNumber - 1, false); true }.getOrDefault(false)
+    }
+
     /** The manager already copied this file to the core's DataRoot/cheats directory. */
     fun nativeLoadCheatFile(pnachPath: String): Boolean {
         if (!isNativeCoreLoaded || !File(pnachPath).isFile) return false
