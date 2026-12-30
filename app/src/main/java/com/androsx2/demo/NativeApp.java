@@ -77,6 +77,7 @@ public final class NativeApp {
 
     public static native void setEnablePatches(boolean enabled);
     public static native void setEnableCheats(boolean enabled);
+    public static native void reloadPatches();
 
     public static native void setMemoryCardEnabled(int slot, boolean enabled);
     public static native void setMemoryCardPath(int slot, String path);
