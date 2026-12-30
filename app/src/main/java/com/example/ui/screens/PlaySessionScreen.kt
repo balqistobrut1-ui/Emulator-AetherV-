@@ -173,6 +173,7 @@ fun PlaySessionScreen(
 
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
+    var nativeSurfaceReady by remember(game.id) { mutableStateOf(false) }
 
     var fps by remember { mutableFloatStateOf(60f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
@@ -206,7 +207,7 @@ fun PlaySessionScreen(
     }
 
     // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
-    LaunchedEffect(game.id, activeBios?.id) {
+    LaunchedEffect(game.id, activeBios?.id, nativeSurfaceReady) {
         val inspectedDisc = Ps2DiscReader.inspectIso(context, game.uriString)
         discInfo = inspectedDisc
         val cheatForBoot = runCatching {
@@ -215,7 +216,7 @@ fun PlaySessionScreen(
         storedCheat = runCatching {
             PnachCheatFileManager.load(context, game.serial)
         }.getOrNull() ?: cheatForBoot
-        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
+        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest && nativeSurfaceReady) {
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
@@ -249,9 +250,9 @@ fun PlaySessionScreen(
         }
     }
 
-    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted) {
+    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted, nativeSurfaceReady) {
         if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
-            if (isPaused || isEditingTouchInGame) {
+            if (isPaused || isEditingTouchInGame || !nativeSurfaceReady) {
                 Ps2NativeBridge.nativePause()
             } else {
                 Ps2NativeBridge.nativeResume()
@@ -352,9 +353,11 @@ fun PlaySessionScreen(
                                 }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                                     Ps2NativeBridge.nativeSetSurface(holder.surface, width, height)
+                                    nativeSurfaceReady = width > 0 && height > 0
                                 }
                                 override fun surfaceDestroyed(holder: SurfaceHolder) {
                                     Ps2NativeBridge.nativeSetSurface(null)
+                                    nativeSurfaceReady = false
                                 }
                             })
                         }
