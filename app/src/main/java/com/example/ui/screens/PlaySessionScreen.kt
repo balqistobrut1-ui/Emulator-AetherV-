@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -873,11 +874,40 @@ fun PlaySessionScreen(
                                     Text(cheat.fileName + " • " + cheat.parsed.patches.size + " patch", style = MaterialTheme.typography.titleSmall)
                                     cheat.parsed.gameTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                     cheat.parsed.patches.forEachIndexed { index, patch ->
-                                        Text(
-                                            (index + 1).toString() + ". " + (if (patch.enabled) "AKTIF" else "NONAKTIF") + " • " + patch.cpu + " • 0x" + patch.address.toString(16).uppercase() + " • " + patch.format + " • 0x" + patch.value.toString(16).uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (patch.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    (index + 1).toString() + ". " + patch.cpu + " • 0x" + patch.address.toString(16).uppercase(),
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                                Text(
+                                                    patch.format + " • 0x" + patch.value.toString(16).uppercase() +
+                                                        " • baris " + patch.sourceLine,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = patch.enabled,
+                                                onCheckedChange = { enabled ->
+                                                    coroutineScope.launch {
+                                                        runCatching {
+                                                            PnachCheatFileManager.setPatchEnabled(
+                                                                context, game.serial, index, enabled
+                                                            )
+                                                        }.onSuccess {
+                                                            storedCheat = it
+                                                            cheatError = null
+                                                        }.onFailure {
+                                                            cheatError = it.message ?: "Perubahan patch gagal disimpan."
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
                                     }
                                 } ?: Text("Belum ada file cheat untuk " + game.serial + ".", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
