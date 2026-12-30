@@ -28,7 +28,7 @@ object PnachCheatParser {
         RegexOption.IGNORE_CASE
     )
     private val disabledPatchPattern = Regex(
-        """^//\\s*AETHERV_DISABLED:\\s*(patch\\s*=.*)$""",
+        """^//\\s*AETHERV_DISABLED:\\s*(d?patch\\s*=.*)$""",
         RegexOption.IGNORE_CASE
     )
 
