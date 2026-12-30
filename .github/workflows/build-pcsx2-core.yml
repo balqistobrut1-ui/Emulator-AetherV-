@@ -1,0 +1,76 @@
+name: Build PCSX2 Android Core
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-core:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout AetherV
+        uses: actions/checkout@v4
+
+      - name: Checkout AndroSX2Core (PCSX2 port)
+        uses: actions/checkout@v4
+        with:
+          repository: hugo94110/AndroSX2Core
+          ref: main
+          path: core-src
+          fetch-depth: 0
+
+      - name: Set up Android SDK and NDK r26
+        uses: android-actions/setup-android@v4
+
+      - name: Install NDK, CMake and Ninja
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Configure PCSX2 for Android ARM64
+        working-directory: core-src
+        run: |
+          cmake -G Ninja \
+            -S . \
+            -B build-android-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DENABLE_TESTS=OFF \
+            -DUSE_NATIVE_TOOLS=OFF
+
+      - name: Build PCSX2 and SDL2 shared libraries
+        working-directory: core-src
+        run: cmake --build build-android-arm64 --target PCSX2 --target SDL2 --parallel 2
+
+      - name: Collect native libraries
+        run: |
+          mkdir -p core-artifacts/arm64-v8a
+          find core-src/build-android-arm64 -type f \\( -name 'libemucore.so' -o -name 'libSDL2.so' \\) -exec cp {} core-artifacts/arm64-v8a/ \\;
+          test -s core-artifacts/arm64-v8a/libemucore.so
+          test -s core-artifacts/arm64-v8a/libSDL2.so
+          cat > core-artifacts/README.txt <<'EOF'
+          AetherV Android native core artifact
+          Source: https://github.com/hugo94110/AndroSX2Core
+          Base: PCSX2 v1.7.2310
+          ABI: arm64-v8a
+          License: LGPL-3.0; see upstream repository and bundled third-party notices.
+          These libraries are not yet wired into AetherV's JNI adapter.
+          EOF
+
+      - name: Upload PCSX2 core libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: AetherV-PCSX2-core-arm64
+          path: core-artifacts/
+          if-no-files-found: error
