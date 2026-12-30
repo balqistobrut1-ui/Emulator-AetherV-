@@ -103,14 +103,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (Ps2NativeBridge.isNativeCoreLoaded && NativeApp.isInitialized() &&
-            SDLControllerManager.isDeviceSDLJoystick(event.deviceId)
-        ) {
-            when (event.action) {
-                KeyEvent.ACTION_DOWN -> SDLControllerManager.onNativePadDown(event.deviceId, event.keyCode)
-                KeyEvent.ACTION_UP -> SDLControllerManager.onNativePadUp(event.deviceId, event.keyCode)
-            }
-        }
         if (viewModel.controllerInput.handleKeyEvent(event)) return true
         return super.dispatchKeyEvent(event)
     }
