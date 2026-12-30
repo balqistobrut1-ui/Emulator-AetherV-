@@ -382,7 +382,11 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
                 rightStickOffsetX = 0f,
                 rightStickOffsetY = 0f,
                 touchOpacity = 0.72f,
-                touchScale = 1.0f
+                touchScale = 1.0f,
+                touchButtonScale = emptyMap(),
+                touchButtonOpacity = emptyMap(),
+                touchButtonOffsetX = emptyMap(),
+                touchButtonOffsetY = emptyMap()
             )
         }
     }
