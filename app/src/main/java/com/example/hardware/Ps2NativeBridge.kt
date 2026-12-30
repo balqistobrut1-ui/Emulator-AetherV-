@@ -40,6 +40,9 @@ object Ps2NativeBridge {
     /** Attach a validated PS2 memory-card image to slot 1 or 2 before VM boot. */
     external fun nativeSetMemoryCardImage(slotNumber: Int, imagePath: String): Boolean
 
+    /** Load a validated PCSX2 PNACH file before starting the VM. */
+    external fun nativeLoadCheatFile(pnachPath: String): Boolean
+
     external fun nativeBootDiscFd(discFd: Int, isChd: Boolean): Boolean
 
     external fun nativeSendInput(
