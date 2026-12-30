@@ -60,6 +60,17 @@ Java_com_example_hardware_Ps2NativeBridge_nativeSetMemoryCardImage(
 }
 
 JNIEXPORT jboolean JNICALL
+Java_com_example_hardware_Ps2NativeBridge_nativeLoadCheatFile(
+        JNIEnv* env, jobject, jstring pnachPath) {
+    const char* path = pnachPath != nullptr ? env->GetStringUTFChars(pnachPath, nullptr) : nullptr;
+    LOGW("PNACH load rejected: no PS2 patch manager is linked (path=%s)",
+         path != nullptr ? path : "<null>");
+    if (path != nullptr) {
+        env->ReleaseStringUTFChars(pnachPath, path);
+    }
+    return JNI_FALSE;
+}
+JNIEXPORT jboolean JNICALL
 Java_com_example_hardware_Ps2NativeBridge_nativeBootDiscFd(
         JNIEnv*, jobject, jint discFd, jboolean isChd) {
     g_disc_loaded = false;
