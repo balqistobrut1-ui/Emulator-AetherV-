@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AetherVDatabase
 import com.example.data.AetherVRepository
+import com.example.data.DownloadedSaveInspector
 import com.example.data.SafStorageHelper
 import com.example.data.SettingsDataStore
 import com.example.hardware.ControllerInputManager
@@ -13,6 +14,7 @@ import com.example.hardware.HardwareProfiler
 import com.example.model.AppThemeMode
 import com.example.model.BiosEntity
 import com.example.model.DeviceHardwareProfile
+import com.example.model.DownloadedGameSaveEntity
 import com.example.model.EmulatorSettings
 import com.example.model.GameEntity
 import com.example.model.MemoryCardEntity
@@ -52,6 +54,9 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val memoryCards: StateFlow<List<MemoryCardEntity>> = repository.allMemoryCards
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val downloadedGameSaves: StateFlow<List<DownloadedGameSaveEntity>> = repository.downloadedGameSaves
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _hardwareProfile = MutableStateFlow(DeviceHardwareProfile())
@@ -257,6 +262,33 @@ class AetherVViewModel(application: Application) : AndroidViewModel(application)
             val state = repository.getSaveStateSlot(game.id, slotIndex)
             onLoaded(state)
         }
+    }
+
+    fun importDownloadedGameSave(uri: Uri) {
+        viewModelScope.launch {
+            SafStorageHelper.takePersistableReadPermission(getApplication(), uri)
+            val inspected = DownloadedSaveInspector.inspect(getApplication(), uri)
+            if (inspected == null) {
+                _statusBannerMessage.value = "File save tidak bisa dibaca."
+                return@launch
+            }
+            val matchedGame = games.value.firstOrNull {
+                inspected.gameSerial.isNotBlank() && it.serial.equals(inspected.gameSerial, ignoreCase = true)
+            } ?: _activeGame.value?.takeIf { inspected.gameSerial.isBlank() }
+            val save = inspected.copy(
+                gameId = matchedGame?.id,
+                gameSerial = inspected.gameSerial.ifBlank { matchedGame?.serial.orEmpty() },
+                compatibilityNote = if (matchedGame != null) {
+                    "Dikelompokkan ke ${matchedGame.title}. Format belum diterapkan ke core."
+                } else inspected.compatibilityNote
+            )
+            repository.addDownloadedGameSave(save)
+            _statusBannerMessage.value = "Save diimpor: ${save.displayName} (${save.detectedFormat})"
+        }
+    }
+
+    fun deleteDownloadedGameSave(id: Long) {
+        viewModelScope.launch { repository.deleteDownloadedGameSave(id) }
     }
 
     fun importBiosFile(uri: Uri) {
