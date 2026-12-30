@@ -48,6 +48,9 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew
 
+      - name: Test PS2 save import filesystem
+        run: python -m unittest discover -s tests -v
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
 
