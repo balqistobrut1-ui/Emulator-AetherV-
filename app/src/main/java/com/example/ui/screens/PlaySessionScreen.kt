@@ -195,14 +195,18 @@ fun PlaySessionScreen(
                 asyncShader = settings.asyncShaderCompilation
             )
             if (coreInitialized) {
-                if (activeBios != null) {
-                    runCatching {
-                        context.contentResolver.openFileDescriptor(Uri.parse(activeBios.uriString), "r")?.use { pfd ->
-                            Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
-                        }
-                    }
+                val mountedCards = memoryCards.filter { it.isMounted && !it.imagePath.isNullOrBlank() }
+                val cardsConfigured = mountedCards.all { card ->
+                    Ps2NativeBridge.nativeSetMemoryCardImage(card.slotNumber, card.imagePath!!)
                 }
-                nativeBooted = runCatching {
+                val biosLoaded = activeBios?.let { bios ->
+                    runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(bios.uriString), "r")?.use { pfd ->
+                            Ps2NativeBridge.nativeLoadBiosFd(pfd.fd)
+                        } ?: false
+                    }.getOrDefault(false)
+                } ?: false
+                nativeBooted = cardsConfigured && biosLoaded && runCatching {
                     context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
                         Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
                     } ?: false
