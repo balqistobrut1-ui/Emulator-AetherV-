@@ -9,16 +9,16 @@ object Ps2NativeBridge {
 
     init {
         var loaded = false
-        var name = "Belum terpasang"
-        for (candidate in listOf("aetherv_ps2", "PlayCore")) {
-            try {
-                System.loadLibrary(candidate)
-                loaded = true
-                name = "lib$candidate.so"
-                break
-            } catch (_: UnsatisfiedLinkError) {
-                // Core .so belum tersedia di jniLibs/arm64-v8a
-            }
+        var name = "PCSX2 core belum lengkap"
+        try {
+            // Load dependencies before the AetherV JNI adapter.
+            System.loadLibrary("SDL2")
+            System.loadLibrary("emucore")
+            System.loadLibrary("aetherv_ps2")
+            loaded = true
+            name = "PCSX2 ARM64 + AetherV JNI"
+        } catch (_: UnsatisfiedLinkError) {
+            // AetherV must not mistake its old JNI stub for a working PS2 emulator.
         }
         isNativeCoreLoaded = loaded
         loadedCoreName = name
