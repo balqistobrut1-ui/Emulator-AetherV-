@@ -102,6 +102,10 @@ data class EmulatorSettings(
     val leftStickOffsetY: Float = 0f,
     val rightStickOffsetX: Float = 0f,
     val rightStickOffsetY: Float = 0f,
+    val touchButtonScale: Map<String, Float> = emptyMap(),
+    val touchButtonOpacity: Map<String, Float> = emptyMap(),
+    val touchButtonOffsetX: Map<String, Float> = emptyMap(),
+    val touchButtonOffsetY: Map<String, Float> = emptyMap(),
     val lastAutoTunedAtMillis: Long = 0L
 )
 
