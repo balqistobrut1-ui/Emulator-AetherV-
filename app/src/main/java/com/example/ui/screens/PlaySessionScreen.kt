@@ -207,6 +207,10 @@ fun PlaySessionScreen(
     // Inspect real ISO9660 / SYSTEM.CNF / ELF header and boot Native Core if bundled
     LaunchedEffect(game.id, activeBios?.id) {
         discInfo = Ps2DiscReader.inspectIso(context, game.uriString)
+        val cheatForBoot = runCatching {
+            PnachCheatFileManager.load(context, game.serial)
+        }.getOrNull()
+        storedCheat = cheatForBoot
         if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest) {
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
@@ -231,7 +235,10 @@ fun PlaySessionScreen(
                         } ?: false
                     }.getOrDefault(false)
                 } ?: false
-                nativeBooted = cardsConfigured && biosLoaded && runCatching {
+                val cheatsConfigured = cheatForBoot?.let {
+                    Ps2NativeBridge.nativeLoadCheatFile(it.absolutePath)
+                } ?: true
+                nativeBooted = cardsConfigured && biosLoaded && cheatsConfigured && runCatching {
                     context.contentResolver.openFileDescriptor(Uri.parse(game.uriString), "r")?.use { pfd ->
                         Ps2NativeBridge.nativeBootDiscFd(pfd.fd, game.format.equals("CHD", ignoreCase = true))
                     } ?: false
