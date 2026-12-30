@@ -248,7 +248,7 @@ fun PlaySessionScreen(
         }
     }
 
-    LaunchedEffect(isPaused, nativeBooted) {
+    LaunchedEffect(isPaused, isEditingTouchInGame, nativeBooted) {
         if (nativeBooted && Ps2NativeBridge.isNativeCoreLoaded) {
             if (isPaused || isEditingTouchInGame) {
                 Ps2NativeBridge.nativePause()
