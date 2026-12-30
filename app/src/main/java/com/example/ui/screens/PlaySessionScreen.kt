@@ -78,7 +78,6 @@ import com.example.hardware.Ps2Button
 import com.example.hardware.Ps2DiscInfo
 import com.example.hardware.Ps2DiscReader
 import com.example.hardware.Ps2NativeBridge
-import com.example.hardware.PnachCheatParser
 import com.example.data.PnachCheatFileManager
 import com.example.model.AspectRatioMode
 import com.example.model.BiosEntity
