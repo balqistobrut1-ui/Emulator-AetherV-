@@ -155,7 +155,7 @@ fun PlaySessionScreen(
     ) { uri ->
         if (uri != null) {
             coroutineScope.launch {
-                runCatching { PnachCheatFileManager.import(context, game.serial, uri) }
+                runCatching { PnachCheatFileManager.importFile(context, game.serial, uri) }
                     .onSuccess {
                         storedCheat = it
                         cheatError = null
