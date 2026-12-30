@@ -163,3 +163,22 @@ data class MemoryCardEntity(
     val formattedMillis: Long = System.currentTimeMillis(),
     val isMounted: Boolean = true
 )
+
+
+@Entity(tableName = "downloaded_game_saves")
+data class DownloadedGameSaveEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val gameId: Long? = null,
+    val gameSerial: String = "",
+    val displayName: String,
+    val originalFileName: String,
+    val uriString: String,
+    val extension: String,
+    val detectedFormat: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val completionLabel: String = "Progress tidak diketahui",
+    val importedAtMillis: Long = System.currentTimeMillis(),
+    val isCompatible: Boolean = false,
+    val compatibilityNote: String = "Belum diverifikasi oleh core"
+)
