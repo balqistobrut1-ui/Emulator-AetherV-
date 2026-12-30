@@ -35,7 +35,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Initialize SDL JNI thread support for AetherV
-        run: python3 scripts/patch-pcsx2-core.py core-src/3rdparty/SDL2/src/core/android/SDL_android.c
+        run: python3 scripts/patch-pcsx2-core.py core-src
 
       - name: Configure PCSX2 for Android ARM64
         working-directory: core-src
