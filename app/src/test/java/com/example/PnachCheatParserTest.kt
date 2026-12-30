@@ -12,6 +12,7 @@ class PnachCheatParserTest {
         val parsed = PnachCheatParser.parse(
             """
             gametitle=Example PS2 Game
+            author=AetherV
             comment=Test patch file
             patch=1,EE,00345678,word,00000001
             patch=0,EE,0034567C,short,0000ABCD
@@ -22,7 +23,7 @@ class PnachCheatParserTest {
         assertEquals(2, parsed.patches.size)
         assertTrue(parsed.patches[0].enabled)
         assertEquals(0x00345678L, parsed.patches[0].address)
-        assertEquals(1L, parsed.patches[0].value)
+        assertEquals(1uL, parsed.patches[0].value)
         assertFalse(parsed.patches[1].enabled)
         assertEquals("short", parsed.patches[1].format)
     }
@@ -51,5 +52,13 @@ class PnachCheatParserTest {
         )
         assertEquals(1, parsed.patches.size)
         assertEquals("IOP", parsed.patches.single().cpu)
+    }
+
+    @Test
+    fun acceptsUnsignedDoubleWordValues() {
+        val parsed = PnachCheatParser.parse(
+            "patch=1,EE,00100000,double,FFFFFFFFFFFFFFFF"
+        )
+        assertEquals(ULong.MAX_VALUE, parsed.patches.single().value)
     }
 }
