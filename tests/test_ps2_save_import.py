@@ -72,6 +72,17 @@ class MemoryCardSaveImportTest(unittest.TestCase):
             finally:
                 card.close()
 
+    def test_format_creates_valid_8mb_card_image(self):
+        formatted_path = os.path.join(self.temp_dir.name, "formatted.ps2")
+        size = ps2_save_import.format_memory_card(formatted_path)
+        self.assertEqual(size, 8 * 1024 * 1024)
+        with open(formatted_path, "r+b") as card_file:
+            card = ps2mc.ps2mc(card_file)
+            try:
+                self.assertTrue(card.check())
+            finally:
+                card.close()
+
     def test_unknown_package_is_rejected(self):
         invalid_path = os.path.join(self.temp_dir.name, "invalid.bin")
         with open(invalid_path, "wb") as invalid_file:
