@@ -127,16 +127,6 @@ fun VirtualDualShockOverlay(
                 .align(Alignment.BottomStart)
                 .padding(start = 22.dp, bottom = 78.dp)
                 .offset { IntOffset(settings.dpadOffsetX.roundToInt(), settings.dpadOffsetY.roundToInt()) }
-                .then(
-                    if (isEditMode && onDragGroup != null) {
-                        Modifier.pointerInput("drag_dpad") {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                onDragGroup("dpad", dragAmount.x, dragAmount.y)
-                            }
-                        }
-                    } else Modifier
-                )
         ) {
             DpadCluster(
                 pressed = controllerState.pressedButtons,
@@ -157,24 +147,16 @@ fun VirtualDualShockOverlay(
                 .align(Alignment.BottomStart)
                 .padding(start = 154.dp, bottom = 14.dp)
                 .offset { IntOffset(settings.leftStickOffsetX.roundToInt(), settings.leftStickOffsetY.roundToInt()) }
-                .then(
-                    if (isEditMode && onDragGroup != null) {
-                        Modifier.pointerInput("drag_lstick") {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                onDragGroup("lstick", dragAmount.x, dragAmount.y)
-                            }
-                        }
-                    } else Modifier
-                )
         ) {
             AnalogStickPad(
                 label = "L3",
                 stickX = controllerState.leftStickX,
                 stickY = controllerState.leftStickY,
-                alpha = alpha,
-                scale = scale,
+                alpha = buttonAlpha(Ps2Button.L3),
+                scale = buttonScale(Ps2Button.L3),
+                offset = buttonOffset(Ps2Button.L3),
                 isEditMode = isEditMode,
+                onDragButton = onDragButton,
                 onStickChanged = { x, y -> onStickChanged(true, x, y) }
             )
         }
@@ -185,24 +167,16 @@ fun VirtualDualShockOverlay(
                 .align(Alignment.BottomEnd)
                 .padding(end = 154.dp, bottom = 14.dp)
                 .offset { IntOffset(settings.rightStickOffsetX.roundToInt(), settings.rightStickOffsetY.roundToInt()) }
-                .then(
-                    if (isEditMode && onDragGroup != null) {
-                        Modifier.pointerInput("drag_rstick") {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                onDragGroup("rstick", dragAmount.x, dragAmount.y)
-                            }
-                        }
-                    } else Modifier
-                )
         ) {
             AnalogStickPad(
                 label = "R3",
                 stickX = controllerState.rightStickX,
                 stickY = controllerState.rightStickY,
-                alpha = alpha,
-                scale = scale,
+                alpha = buttonAlpha(Ps2Button.R3),
+                scale = buttonScale(Ps2Button.R3),
+                offset = buttonOffset(Ps2Button.R3),
                 isEditMode = isEditMode,
+                onDragButton = onDragButton,
                 onStickChanged = { x, y -> onStickChanged(false, x, y) }
             )
         }
@@ -213,16 +187,6 @@ fun VirtualDualShockOverlay(
                 .align(Alignment.BottomEnd)
                 .padding(end = 22.dp, bottom = 78.dp)
                 .offset { IntOffset(settings.faceOffsetX.roundToInt(), settings.faceOffsetY.roundToInt()) }
-                .then(
-                    if (isEditMode && onDragGroup != null) {
-                        Modifier.pointerInput("drag_face") {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                onDragGroup("face", dragAmount.x, dragAmount.y)
-                            }
-                        }
-                    } else Modifier
-                )
         ) {
             FaceButtonsCluster(
                 pressed = controllerState.pressedButtons,
@@ -683,13 +647,17 @@ private fun AnalogStickPad(
     stickY: Float,
     alpha: Float,
     scale: Float,
+    offset: IntOffset,
     isEditMode: Boolean,
+    onDragButton: ((Ps2Button, Float, Float) -> Unit)?,
     onStickChanged: (Float, Float) -> Unit
 ) {
+    val button = if (label == "L3") Ps2Button.L3 else Ps2Button.R3
     val outerSize = (82 * scale).dp
 
     Box(
         modifier = Modifier
+            .offset { offset }
             .size(outerSize)
             .then(
                 if (!isEditMode) {
@@ -717,6 +685,13 @@ private fun AnalogStickPad(
                                 }
                             } while (event.changes.any { it.id == down.id && it.pressed })
                             onStickChanged(0f, 0f)
+                        }
+                    }
+                } else if (onDragButton != null) {
+                    Modifier.pointerInput(button) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            onDragButton(button, drag.x, drag.y)
                         }
                     }
                 } else Modifier
