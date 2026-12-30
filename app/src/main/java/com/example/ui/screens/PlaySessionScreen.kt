@@ -174,6 +174,7 @@ fun PlaySessionScreen(
     var discInfo by remember(game.id) { mutableStateOf<Ps2DiscInfo?>(null) }
     var nativeBooted by remember(game.id) { mutableStateOf(false) }
     var nativeSurfaceReady by remember(game.id) { mutableStateOf(false) }
+    var nativeBootAttempted by remember(game.id) { mutableStateOf(false) }
 
     var fps by remember { mutableFloatStateOf(60f) }
     var frameMs by remember { mutableFloatStateOf(16.6f) }
@@ -216,7 +217,8 @@ fun PlaySessionScreen(
         storedCheat = runCatching {
             PnachCheatFileManager.load(context, game.serial)
         }.getOrNull() ?: cheatForBoot
-        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest && nativeSurfaceReady) {
+        if (Ps2NativeBridge.isNativeCoreLoaded && !game.isBuiltInTest && nativeSurfaceReady && !nativeBootAttempted) {
+            nativeBootAttempted = true
             val eeRate = game.customEeCycleRate ?: settings.eeCycleRate
             val skipMode = game.customCycleSkip?.let { runCatching { CycleSkipMode.valueOf(it) }.getOrNull() } ?: settings.cycleSkip
             val mtvu = game.customMtvu ?: settings.mtvuEnabled
